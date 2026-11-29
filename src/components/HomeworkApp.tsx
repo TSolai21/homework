@@ -89,6 +89,7 @@ import {
 // CONSTANTS & SEED DATA
 // ============================================================================
 const STORAGE_KEY = 'homework_app_v3_clean';
+const AUTH_SESSION_KEY = 'homework_auth_session_v1';
 
 const SUBJECT_OPTIONS = [
   'Mathematics',
@@ -337,6 +338,7 @@ export default function App() {
   // Active User Session Identifiers
   const [activeParentMobile, setActiveParentMobile] = useState('');
   const [activeTeacherId, setActiveTeacherId] = useState('');
+  const [selectedChildId, setSelectedChildId] = useState('');
 
   // Core Persistent School Data
   const [schools, setSchools] = useState(INITIAL_SCHOOLS);
@@ -417,8 +419,50 @@ export default function App() {
   };
 
   useEffect(() => {
+    // Restore persistent user login session if previously authenticated
+    try {
+      const rawSession = localStorage.getItem(AUTH_SESSION_KEY);
+      if (rawSession) {
+        const session = JSON.parse(rawSession);
+        if (session && session.isAuthenticated) {
+          if (session.activeRole) setActiveRole(session.activeRole);
+          if (session.activeSchoolId) setActiveSchoolId(session.activeSchoolId);
+          if (session.activeTeacherId) setActiveTeacherId(session.activeTeacherId);
+          if (session.activeParentMobile) setActiveParentMobile(session.activeParentMobile);
+          if (session.selectedChildId) setSelectedChildId(session.selectedChildId);
+          setIsAuthenticated(true);
+        }
+      }
+    } catch {
+      // ignore
+    }
+
     loadData();
   }, []);
+
+  // Persist authentication session across reloads and app restarts
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (isAuthenticated) {
+        localStorage.setItem(
+          AUTH_SESSION_KEY,
+          JSON.stringify({
+            isAuthenticated: true,
+            activeRole,
+            activeSchoolId,
+            activeTeacherId,
+            activeParentMobile,
+            selectedChildId
+          })
+        );
+      } else {
+        localStorage.removeItem(AUTH_SESSION_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }, [hydrated, isAuthenticated, activeRole, activeSchoolId, activeTeacherId, activeParentMobile, selectedChildId]);
 
   // Persist changes to localStorage
   useEffect(() => {
@@ -477,7 +521,6 @@ export default function App() {
 
   // Parent Navigation & Filters
   const [parentBottomTab, setParentBottomTab] = useState('homework');
-  const [selectedChildId, setSelectedChildId] = useState('');
   const [parentSearch, setParentSearch] = useState('');
   const [selectedTimeframe, setSelectedTimeframe] = useState('All');
   const [selectedSubject, setSelectedSubject] = useState('All');
@@ -1165,6 +1208,13 @@ export default function App() {
     }
     setSpeakingId(null);
     setIsAuthenticated(false);
+    try {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+    } catch {
+      // ignore
+    }
+    setActiveParentMobile('');
+    setActiveTeacherId('');
     setLoginPassword('');
     setLoginError('');
   };
