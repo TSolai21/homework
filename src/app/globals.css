@@ -1,13 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #FFF6E8;
+  --foreground: #13254B;
+
+  /* Funda Color Palette */
+  --color-navy: #13254B;
+  --color-sky: #5AB0F5;
+  --color-tangerine: #FF7A30;
+  --color-sun: #FFC940;
+  --color-paper: #FFF6E8;
+  --color-leaf: #34B27B;
+  --color-berry: #EF5D86;
 }
 
 html, body {
-  background: var(--background);
-  color: var(--foreground);
+  background: #FFF6E8;
+  color: #13254B;
+  font-family: 'DM Sans', sans-serif;
   min-height: 100%;
   height: 100%;
   overscroll-behavior-y: none;
@@ -16,6 +26,34 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
+h1, h2, h3, .font-fredoka {
+  font-family: 'Fredoka', cursive, sans-serif;
+}
+
+/* Funda Color Utility Classes */
+.bg-navy { background-color: #13254B; }
+.text-navy { color: #13254B; }
+.border-navy { border-color: #13254B; }
+
+.bg-tangerine { background-color: #FF7A30; }
+.text-tangerine { color: #FF7A30; }
+.border-tangerine { border-color: #FF7A30; }
+
+.bg-sky { background-color: #5AB0F5; }
+.text-sky { color: #5AB0F5; }
+
+.bg-sun { background-color: #FFC940; }
+.text-sun { color: #FFC940; }
+
+.bg-paper { background-color: #FFF6E8; }
+.text-paper { color: #FFF6E8; }
+
+.bg-leaf { background-color: #34B27B; }
+.text-leaf { color: #34B27B; }
+
+.bg-berry { background-color: #EF5D86; }
+.text-berry { color: #EF5D86; }
+
 /* Native App Chrome: prevents text selection on navigation & tabs */
 .native-chrome {
   user-select: none;
@@ -23,7 +61,7 @@ html, body {
   -webkit-touch-callout: none;
 }
 
-/* Safe Area Insets for iOS & Android notch / dynamic island / home indicator */
+/* Safe Area Insets */
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
@@ -36,24 +74,20 @@ html, body {
   margin-bottom: env(safe-area-inset-bottom);
 }
 
-/* Mobile Sticky Header with Native Top Safe Inset */
 .mobile-header {
   padding-top: max(0.5rem, env(safe-area-inset-top));
 }
 
-/* Mobile Bottom Docked Navigation Bar */
 .mobile-bottom-nav {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-  box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 -4px 20px rgba(19, 37, 75, 0.08);
 }
 
-/* Smooth Touch Scrolling with native momentum */
 .touch-scroll {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
 }
 
-/* Native active touch press transitions */
 .touch-press {
   transition: transform 0.12s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.12s;
 }
@@ -69,7 +103,6 @@ html, body {
   transform: scale(0.985);
 }
 
-/* Native Bottom Sheet Slide-Up Animation */
 @keyframes nativeSheetSlideUp {
   0% {
     transform: translateY(100%);
@@ -86,7 +119,6 @@ html, body {
   will-change: transform;
 }
 
-/* Hide scrollbars while maintaining full touch scrollability */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -95,7 +127,6 @@ html, body {
   scrollbar-width: none;
 }
 
-/* Pulse animation for active badges */
 @keyframes pulseSubtle {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.85; transform: scale(1.06); }

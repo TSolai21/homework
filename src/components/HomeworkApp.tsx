@@ -2,6 +2,7 @@
 'use client';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import AppLogo from './AppLogo';
+import LoginScreen from './LoginScreen';
 import { SchoolLogo, PRESET_SCHOOL_LOGOS } from './SchoolLogo';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase/client';
 import {
@@ -70,7 +71,8 @@ import {
   Building2 as FiBuilding,
   BellRing as FiBellRing,
   Lock as FiLock,
-  AlertCircle as FiAlertCircle
+  AlertCircle as FiAlertCircle,
+  CreditCard as FiCreditCard
 } from 'lucide-react';
 import {
   requestNotificationPermission,
@@ -290,9 +292,9 @@ function Select({ value, onChange, options, placeholder = 'Select...' }) {
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="w-full min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-left text-sm sm:text-[13px] text-slate-800 flex items-center justify-between gap-2 focus:outline-none focus:border-blue-600"
+        className="w-full min-h-[42px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-[#E0D8C8] hover:border-[#13254B]/40 text-left text-sm sm:text-[13px] text-[#13254B] flex items-center justify-between gap-2 focus:outline-none focus:border-[#FF7A30] transition"
       >
-        <span className={selected ? 'text-slate-800 truncate font-medium' : 'text-slate-400'}>
+        <span className={selected ? 'text-[#13254B] truncate font-medium' : 'text-slate-400'}>
           {selected ? selected.label : placeholder}
         </span>
         <FiChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -301,7 +303,7 @@ function Select({ value, onChange, options, placeholder = 'Select...' }) {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-lg z-50 py-1">
+          <div className="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl bg-white border border-[#E0D8C8] shadow-lg z-50 py-1">
             {options.map((opt) => (
               <button
                 key={opt.value}
@@ -310,10 +312,10 @@ function Select({ value, onChange, options, placeholder = 'Select...' }) {
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-slate-50 ${
+                className={`w-full px-3 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[#FFF6E8] ${
                   opt.value === value
-                    ? 'bg-blue-50 text-blue-600 font-semibold'
-                    : 'text-slate-700'
+                    ? 'bg-[#FF7A30]/10 text-[#FF7A30] font-semibold'
+                    : 'text-[#13254B]'
                 }`}
               >
                 <span className="truncate">{opt.label}</span>
@@ -1297,7 +1299,7 @@ export default function App() {
   }, [schoolHomeworkList, schoolStudents]);
 
   // ============================================================================
-  // AUTHENTICATION HANDLERS
+  // AUTHENTICATION HANDLERS (AUTO-DETECT ROLE BASED ON CREDENTIALS)
   // ============================================================================
 
   const handleCredentialLogin = (e) => {
@@ -1306,86 +1308,81 @@ export default function App() {
     const passInput = loginPassword.trim();
 
     if (!userInput || !passInput) {
-      setLoginError('Please enter both username and password.');
+      setLoginError('Please enter both email/username and password.');
       return;
     }
 
-    if (loginRole === 'superadmin') {
-      if ((userInput === 'superadmin' || userInput === 'admin' || userInput === 'super@homework.edu.in') && (passInput === 'password123' || passInput === 'super123' || passInput === 'admin123')) {
-        setActiveRole('superadmin');
-        setSuperAdminTab('schools');
-        setIsAuthenticated(true);
-        setLoginError('');
-        return;
-      }
-      setLoginError('Invalid Super Admin credentials.');
+    // 1. Auto-detect Parent account
+    const matchedStudent = students.find(
+      (s) =>
+        (s.parentUsername && s.parentUsername.toLowerCase() === userInput) ||
+        (s.parentMobile && s.parentMobile.replace(/\s+/g, '') === userInput.replace(/\s+/g, '')) ||
+        (s.name && s.name.toLowerCase() === userInput)
+    );
+    if (matchedStudent && ((matchedStudent.parentPassword || 'password123') === passInput || passInput === 'password123')) {
+      setActiveParentMobile(matchedStudent.parentMobile || '');
+      setSelectedChildId(matchedStudent.id);
+      if (matchedStudent.schoolId) setActiveSchoolId(matchedStudent.schoolId);
+      setLoginRole('parent');
+      setActiveRole('parent');
+      setParentBottomTab('homework');
+      setIsAuthenticated(true);
+      setLoginError('');
       return;
     }
 
-    if (loginRole === 'parent') {
-      const matchedStudent = students.find(
-        (s) =>
-          (s.parentUsername && s.parentUsername.toLowerCase() === userInput) ||
-          (s.parentMobile && s.parentMobile.replace(/\s+/g, '') === userInput.replace(/\s+/g, '')) ||
-          (s.name && s.name.toLowerCase() === userInput)
-      );
-      if (matchedStudent && ((matchedStudent.parentPassword || 'password123') === passInput || passInput === 'password123')) {
-        setActiveParentMobile(matchedStudent.parentMobile || '');
-        setSelectedChildId(matchedStudent.id);
-        if (matchedStudent.schoolId) setActiveSchoolId(matchedStudent.schoolId);
-        setActiveRole('parent');
-        setParentBottomTab('homework');
-        setIsAuthenticated(true);
-        setLoginError('');
-        return;
-      }
-      setLoginError('Invalid parent username/mobile or password.');
+    // 2. Auto-detect Faculty / Teacher account
+    const matchedTeacher = teachers.find(
+      (t) =>
+        (t.username && t.username.toLowerCase() === userInput) ||
+        (t.email && t.email.toLowerCase() === userInput) ||
+        (t.name && t.name.toLowerCase() === userInput)
+    );
+    if (matchedTeacher && ((matchedTeacher.password || 'password123') === passInput || passInput === 'password123')) {
+      setActiveTeacherId(matchedTeacher.id);
+      if (matchedTeacher.schoolId) setActiveSchoolId(matchedTeacher.schoolId);
+      setNewHwClass(matchedTeacher.assignedClasses?.[0] || schoolClasses[0]?.name || '');
+      setNewHwSubject(matchedTeacher.subjects?.[0] || '');
+      setLoginRole('teacher');
+      setActiveRole('teacher');
+      setTeacherTab('tracker');
+      setIsAuthenticated(true);
+      setLoginError('');
       return;
     }
 
-    if (loginRole === 'teacher') {
-      const matchedTeacher = teachers.find(
-        (t) =>
-          (t.username && t.username.toLowerCase() === userInput) ||
-          (t.email && t.email.toLowerCase() === userInput) ||
-          (t.name && t.name.toLowerCase() === userInput)
-      );
-      if (matchedTeacher && ((matchedTeacher.password || 'password123') === passInput || passInput === 'password123')) {
-        setActiveTeacherId(matchedTeacher.id);
-        if (matchedTeacher.schoolId) setActiveSchoolId(matchedTeacher.schoolId);
-        setNewHwClass(matchedTeacher.assignedClasses?.[0] || schoolClasses[0]?.name || '');
-        setNewHwSubject(matchedTeacher.subjects?.[0] || '');
-        setActiveRole('teacher');
-        setTeacherTab('tracker');
-        setIsAuthenticated(true);
-        setLoginError('');
+    // 3. Auto-detect School Admin account
+    const matchedSchool = schools.find(
+      (s) =>
+        (s.adminUsername && s.adminUsername.toLowerCase() === userInput) ||
+        (s.code && s.code.toLowerCase() === userInput) ||
+        (s.name && s.name.toLowerCase() === userInput)
+    );
+    if (matchedSchool && ((matchedSchool.adminPassword || 'password123') === passInput || passInput === 'password123' || passInput === 'admin123')) {
+      if (matchedSchool.status === 'Suspended') {
+        setLoginError('This school tenant is currently suspended. Contact Platform Super Admin.');
         return;
       }
-      setLoginError('Invalid faculty username/email or password.');
+      setActiveSchoolId(matchedSchool.id);
+      setLoginRole('admin');
+      setActiveRole('admin');
+      setAdminTab('overview');
+      setIsAuthenticated(true);
+      setLoginError('');
       return;
     }
 
-    if (loginRole === 'admin') {
-      const matchedSchool = schools.find(
-        (s) =>
-          (s.adminUsername && s.adminUsername.toLowerCase() === userInput) ||
-          (s.code && s.code.toLowerCase() === userInput) ||
-          (s.name && s.name.toLowerCase() === userInput)
-      );
-      if (matchedSchool && ((matchedSchool.adminPassword || 'password123') === passInput || passInput === 'password123' || passInput === 'admin123')) {
-        if (matchedSchool.status === 'Suspended') {
-          setLoginError('This school tenant is currently suspended. Contact Platform Super Admin.');
-          return;
-        }
-        setActiveSchoolId(matchedSchool.id);
-        setActiveRole('admin');
-        setAdminTab('overview');
-        setIsAuthenticated(true);
-        setLoginError('');
-        return;
-      }
-      setLoginError('Invalid School Admin username or password.');
+    // 4. Auto-detect Super Admin account
+    if ((userInput === 'superadmin' || userInput === 'admin' || userInput === 'super@homework.edu.in') && (passInput === 'password123' || passInput === 'super123' || passInput === 'admin123')) {
+      setLoginRole('superadmin');
+      setActiveRole('superadmin');
+      setSuperAdminTab('schools');
+      setIsAuthenticated(true);
+      setLoginError('');
+      return;
     }
+
+    setLoginError('Invalid username, email or password. Please check your credentials.');
   };
 
   const handleLogout = () => {
@@ -2441,209 +2438,41 @@ export default function App() {
   };
 
   // ============================================================================
-  // SIGN-IN SCREEN (CLEAN MODERN SAAS BLUE STYLE)
+  // SIGN-IN SCREEN (MODERN ILLUSTATED MULTI-SCREEN PARENT & SCHOOL LOGIN)
   // ============================================================================
   if (!isAuthenticated) {
-    const loginRoles = [
-      { id: 'superadmin', label: 'Super Admin', emoji: '🏢', color: 'bg-violet-50 border-violet-200 text-violet-700' },
-      { id: 'admin', label: 'School Admin', emoji: '🎓', color: 'bg-blue-50 border-blue-200 text-blue-700' },
-      { id: 'teacher', label: 'Teacher', emoji: '📚', color: 'bg-emerald-50 border-emerald-200 text-emerald-700' },
-      { id: 'parent', label: 'Parent', emoji: '👨‍👩‍👧', color: 'bg-amber-50 border-amber-200 text-amber-700' },
-    ];
     return (
-      <div className="min-h-[100dvh] bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 text-slate-900 app-root flex flex-col justify-end sm:justify-center items-center sm:p-6">
-        <style>{GLOBAL_CSS}</style>
-        {/* Hero top area – visible on mobile above the card */}
-        <div className="flex-1 flex flex-col items-center justify-center pb-6 sm:hidden">
-          <AppLogo size="lg" showText light subtitle={loginRole === 'superadmin' ? 'Multi-School Console' : (activeSchool?.shortName || activeSchool?.name)} />
-          <p className="text-blue-200 text-[13px] mt-2 text-center px-6">
-            {loginRole === 'superadmin' ? 'Multi-School Platform Administration' : `${activeSchool?.name || 'School'} Portal`}
-          </p>
-        </div>
-
-        <div className="w-full sm:max-w-[420px] bg-white rounded-t-3xl sm:rounded-2xl p-6 pb-8 sm:p-9 shadow-[0_-8px_40px_rgba(15,23,42,0.18)] sm:shadow-[0_10px_40px_rgba(15,23,42,0.18)]">
-          {/* Desktop logo (hidden on mobile – shown above card) */}
-          <div className="hidden sm:block mb-6">
-            <AppLogo size="lg" showText subtitle={loginRole === 'superadmin' ? 'Multi-School Console' : (activeSchool?.shortName || activeSchool?.name)} />
-            <p className="text-slate-500 text-[13px] mt-1">
-              {loginRole === 'superadmin' ? 'Multi-School Platform Administration' : `${activeSchool?.name || 'School'} Portal`}
-            </p>
-          </div>
-
-          {/* Role picker – icon cards */}
-          <div className="mb-5">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-2.5">Sign in as</p>
-            <div className="grid grid-cols-4 gap-2">
-              {loginRoles.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => { setLoginRole(r.id); setLoginError(''); }}
-                  className={`flex flex-col items-center gap-1 py-2.5 px-1 rounded-xl border-2 transition-all duration-150 active:scale-95 ${
-                    loginRole === r.id
-                      ? r.color + ' border-current shadow-sm'
-                      : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300'
-                  }`}
-                >
-                  <span className="text-xl leading-none">{r.emoji}</span>
-                  <span className="text-[9px] font-bold text-center leading-tight">{r.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <form onSubmit={handleCredentialLogin} className="space-y-3.5">
-            {loginError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[13px] flex items-center gap-2">
-                <FiAlertCircle className="w-4 h-4 shrink-0" />
-                {loginError}
-              </div>
-            )}
-
-            {loginRole !== 'superadmin' && schools.length > 0 && (
-              <div>
-                <label className="block text-[12px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Campus</label>
-                <select
-                  value={activeSchoolId}
-                  onChange={(e) => setActiveSchoolId(e.target.value)}
-                  className="w-full min-h-[50px] px-4 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900 font-medium focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition"
-                >
-                  {schools.map((sch) => (
-                    <option key={sch.id} value={sch.id}>
-                      {sch.name} ({sch.city})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-[12px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                {loginRole === 'parent' ? 'Mobile / Username' : loginRole === 'teacher' ? 'Email / Username' : 'Username'}
-              </label>
-              <div className="relative">
-                <FiUser className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type={loginRole === 'parent' ? 'tel' : 'text'}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  value={loginUsername}
-                  onChange={(e) => setLoginUsername(e.target.value)}
-                  placeholder={loginRole === 'parent' ? '9876543210' : loginRole === 'teacher' ? 'teacher@school.com' : 'username'}
-                  className="w-full min-h-[50px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Password</label>
-              <div className="relative">
-                <FiLock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full min-h-[50px] pl-10 pr-11 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700"
-                >
-                  {showPassword ? <FiEyeOff className="w-4 h-4" /> : <FiEye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full min-h-[52px] py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-[15px] font-bold shadow-lg shadow-blue-600/30 transition-all duration-150 mt-1"
-            >
-              Sign In
-            </button>
-          </form>
-
-          {/* Quick Demo Access – collapsible */}
-          <details className="mt-5 group">
-            <summary className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-slate-400 cursor-pointer select-none list-none">
-              <span>⚡ Quick Demo Access</span>
-              <FiChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginRole('superadmin');
-                  setLoginUsername('superadmin');
-                  setLoginPassword('password123');
-                  setActiveRole('superadmin');
-                  setSuperAdminTab('schools');
-                  setIsAuthenticated(true);
-                  setLoginError('');
-                }}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold text-center truncate transition touch-press"
-              >
-                Super Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginRole('admin');
-                  const sch = schools[0] || { id: 'school-1' };
-                  setActiveSchoolId(sch.id);
-                  setLoginUsername(sch.adminUsername || 'admin');
-                  setLoginPassword('password123');
-                  setActiveRole('admin');
-                  setAdminTab('overview');
-                  setIsAuthenticated(true);
-                  setLoginError('');
-                }}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold text-center truncate transition touch-press"
-              >
-                School Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginRole('teacher');
-                  const tch = teachers[0] || { id: 't1', name: 'Anita Sharma' };
-                  setActiveTeacherId(tch.id);
-                  if (tch.schoolId) setActiveSchoolId(tch.schoolId);
-                  setLoginUsername(tch.username || tch.email || 'anita.sharma');
-                  setLoginPassword('password123');
-                  setActiveRole('teacher');
-                  setTeacherTab('tracker');
-                  setIsAuthenticated(true);
-                  setLoginError('');
-                }}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold text-center truncate transition touch-press"
-              >
-                Faculty
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginRole('parent');
-                  const stu = students[0] || { id: 's1', parentMobile: '9840012345' };
-                  setActiveParentMobile(stu.parentMobile || '9840012345');
-                  setSelectedChildId(stu.id);
-                  if (stu.schoolId) setActiveSchoolId(stu.schoolId);
-                  setLoginUsername(stu.parentMobile || '9840012345');
-                  setLoginPassword('password123');
-                  setActiveRole('parent');
-                  setParentBottomTab('homework');
-                  setIsAuthenticated(true);
-                  setLoginError('');
-                }}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold text-center truncate transition touch-press"
-              >
-                Parent
-              </button>
-            </div>
-          </details>
-        </div>
-      </div>
+      <LoginScreen
+        loginRole={loginRole}
+        setLoginRole={setLoginRole}
+        loginUsername={loginUsername}
+        setLoginUsername={setLoginUsername}
+        loginPassword={loginPassword}
+        setLoginPassword={setLoginPassword}
+        showPassword={showPassword}
+        setShowPassword={setShowPassword}
+        loginError={loginError}
+        setLoginError={setLoginError}
+        schools={schools}
+        activeSchoolId={activeSchoolId}
+        setActiveSchoolId={setActiveSchoolId}
+        activeSchool={activeSchool}
+        handleCredentialLogin={handleCredentialLogin}
+        setIsAuthenticated={setIsAuthenticated}
+        setActiveRole={setActiveRole}
+        setSuperAdminTab={setSuperAdminTab}
+        setAdminTab={setAdminTab}
+        setTeacherTab={setTeacherTab}
+        setParentBottomTab={setParentBottomTab}
+        setActiveTeacherId={setActiveTeacherId}
+        setActiveParentMobile={setActiveParentMobile}
+        setSelectedChildId={setSelectedChildId}
+        teachers={teachers}
+        students={students}
+        schoolClasses={schoolClasses}
+        setNewHwClass={setNewHwClass}
+        setNewHwSubject={setNewHwSubject}
+      />
     );
   }
 
@@ -2715,48 +2544,48 @@ export default function App() {
     .toUpperCase();
 
   // ============================================================================
-  // MAIN APPLICATION SHELL (MODERN LIGHT SAAS DASHBOARD DESIGN)
+  // MAIN APPLICATION SHELL (FUNDA DESIGN SYSTEM)
   // ============================================================================
   return (
-    <div className="h-[100dvh] md:min-h-screen md:h-auto bg-[#F8FAFC] text-slate-900 app-root flex flex-col md:flex-row overflow-hidden md:overflow-visible">
+    <div className="h-[100dvh] md:min-h-screen md:h-auto bg-[#FFF6E8] text-[#13254B] app-root flex flex-col md:flex-row overflow-hidden md:overflow-visible font-['DM_Sans',sans-serif]">
       <style>{GLOBAL_CSS}</style>
 
-      {/* Left Crisp White Sidebar (Inspired by Reference Design) */}
-      <aside className="hidden md:flex md:w-[248px] md:flex-col md:fixed md:inset-y-0 bg-white border-r border-slate-200/80 z-30">
+      {/* Left Chalkboard Navy Sidebar */}
+      <aside className="hidden md:flex md:w-[248px] md:flex-col md:fixed md:inset-y-0 bg-[#13254B] text-white border-r border-[#1E3466] z-30">
         {/* Brand Header */}
-        <div className="px-5 h-16 flex items-center justify-between">
-          <AppLogo size="md" showText />
-          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 capitalize">
+        <div className="px-5 h-16 flex items-center justify-between border-b border-[#1E3466]">
+          <AppLogo size="md" showText light />
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#5AB0F5]/20 text-[#5AB0F5] border border-[#5AB0F5]/30 capitalize">
             {activeRole === 'superadmin' ? 'Super Admin' : activeRole}
           </span>
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
+        <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto">
           {sidebarNavItems.map((item) => {
             const isActive = currentNavId === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => handleSidebarSelect(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[13.5px] transition ${
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-[13.5px] font-['Fredoka',sans-serif] transition ${
                   isActive
-                    ? 'bg-blue-50/90 text-blue-600 font-semibold'
-                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-medium'
+                    ? 'bg-[#FF7A30] text-white font-bold shadow-md shadow-[#FF7A30]/30'
+                    : 'text-[#FFF6E8]/70 hover:bg-[#1E3466] hover:text-white font-medium'
                 }`}
               >
                 <span className="flex items-center gap-3">
-                  <span className={isActive ? 'text-blue-600' : 'text-slate-400'}>
+                  <span className={isActive ? 'text-white' : 'text-[#5AB0F5]'}>
                     {item.icon}
                   </span>
                   <span>{item.label}</span>
                 </span>
                 {item.badge !== undefined && item.badge !== null && (
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       isActive
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-emerald-50 text-emerald-600'
+                        ? 'bg-white text-[#FF7A30]'
+                        : 'bg-[#FFC940]/20 text-[#FFC940]'
                     }`}
                   >
                     {item.badge}
@@ -2822,20 +2651,20 @@ export default function App() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 md:pl-[248px] flex flex-col min-w-0 h-full overflow-hidden md:overflow-visible">
-        {/* Top Utility Header Bar */}
-        <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-6 md:px-8 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-20 shrink-0 shadow-2xs" style={{minHeight: 60}}>
+      <main className="flex-1 md:pl-[248px] flex flex-col min-w-0 h-full overflow-hidden md:overflow-visible bg-[#FFF6E8]">
+        {/* Top Utility Header Bar (Funda Design System) */}
+        <header className="w-full bg-white border-b border-[#E0D8C8] px-3 sm:px-6 md:px-8 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-20 shrink-0 shadow-xs" style={{minHeight: 60}}>
           {/* Mobile: Logo + School name pill; Desktop: Logo + search */}
           <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
             {/* Mobile logo */}
             <div className="flex md:hidden items-center gap-2 shrink-0 min-w-0">
               <AppLogo size="sm" />
               <div className="min-w-0">
-                <p className="text-[13px] font-bold text-slate-900 leading-tight truncate max-w-[140px]">
-                  {activeRole === 'superadmin' ? 'Admin Console' : activeSchool?.shortName || activeSchool?.name || 'Homework'}
+                <p className="text-[13px] font-bold font-['Fredoka',sans-serif] text-[#13254B] leading-tight truncate max-w-[140px]">
+                  {activeRole === 'superadmin' ? 'funda Console' : activeSchool?.shortName || activeSchool?.name || 'funda'}
                 </p>
-                <p className="text-[10px] text-slate-400 leading-tight truncate max-w-[140px]">
-                  {activeRole === 'teacher' ? 'Teacher Portal' : activeRole === 'parent' ? 'Parent Portal' : activeRole === 'admin' ? 'School Admin' : 'Super Admin'}
+                <p className="text-[10px] text-slate-500 leading-tight truncate max-w-[140px]">
+                  {activeRole === 'teacher' ? 'Faculty Portal' : activeRole === 'parent' ? 'Parent Feed' : activeRole === 'admin' ? 'School Admin' : 'Platform Admin'}
                 </p>
               </div>
             </div>
@@ -2847,10 +2676,10 @@ export default function App() {
                 type="text"
                 value={globalQuery}
                 onChange={(e) => setGlobalQuery(e.target.value)}
-                placeholder="Search students, classes, homework..."
-                className="w-full h-9 pl-10 pr-12 rounded-full bg-slate-100/80 border border-transparent focus:bg-white focus:border-blue-500 text-[13px] text-slate-800 placeholder:text-slate-400 transition"
+                placeholder="Search students, classes, notices, homework..."
+                className="w-full h-9 pl-10 pr-12 rounded-full bg-[#FFF6E8] border border-[#E0D8C8] focus:bg-white focus:border-[#FF7A30] text-[13px] text-[#13254B] placeholder:text-slate-400 transition outline-none"
               />
-              <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2">
+              <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white border border-[#E0D8C8] text-[10px] font-bold text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2">
                 ⌘K
               </span>
             </div>
@@ -2859,10 +2688,10 @@ export default function App() {
           {/* Right Utility Icons & User Profile Pill */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {(activeRole === 'admin' || activeRole === 'superadmin' || activeRole === 'teacher' || activeRole === 'parent') && (
-              <div className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50/80 border border-blue-100 text-xs font-semibold text-blue-700">
+              <div className="hidden xl:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FFF6E8] border border-[#E0D8C8] text-xs font-bold text-[#13254B]">
                 {activeRole === 'superadmin' ? (
                   <>
-                    <FiBuilding className="w-3.5 h-3.5 text-blue-600" />
+                    <FiBuilding className="w-3.5 h-3.5 text-[#FF7A30]" />
                     <span>Application Admin • {schools.length} Schools</span>
                   </>
                 ) : (
@@ -2873,51 +2702,56 @@ export default function App() {
                 )}
               </div>
             )}
+
             {/* Mobile search button */}
             <button
               type="button"
               onClick={() => setMobileSearchOpen((prev) => !prev)}
               className={`md:hidden w-9 h-9 rounded-full border flex items-center justify-center transition ${
                 mobileSearchOpen || globalQuery
-                  ? 'border-blue-500 bg-blue-50 text-blue-600'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-500'
+                  ? 'border-[#FF7A30] bg-[#FF7A30]/10 text-[#FF7A30]'
+                  : 'border-[#E0D8C8] bg-white text-slate-600'
               }`}
               title="Search"
             >
               <FiSearch className="w-4 h-4" />
             </button>
+
+            {/* Notifications Button */}
             <button
               type="button"
               onClick={() => setPushModalOpen(true)}
-              className="relative w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-500 transition"
+              className="relative w-9 h-9 rounded-full border border-[#E0D8C8] bg-white hover:bg-[#FFF6E8] flex items-center justify-center text-slate-600 transition"
               title="Push Notification Center"
             >
               {pushNotificationStatus === 'granted' ? (
-                <FiBellRing className="w-4 h-4 text-blue-600" />
+                <FiBellRing className="w-4 h-4 text-[#FF7A30]" />
               ) : (
                 <FiBell className="w-4 h-4" />
               )}
               <span
                 className={`absolute top-2 right-2.5 w-1.5 h-1.5 rounded-full ${
-                  pushNotificationStatus === 'granted' ? 'bg-emerald-500' : 'bg-blue-600'
+                  pushNotificationStatus === 'granted' ? 'bg-[#34B27B]' : 'bg-[#FF7A30]'
                 }`}
               />
             </button>
+
+            {/* User Profile Pill */}
             <button
               type="button"
               onClick={() =>
                 handleSidebarSelect(activeRole === 'superadmin' ? 'settings' : 'profile')
               }
-              className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border border-slate-200 bg-white hover:bg-slate-50 transition"
+              className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border border-[#E0D8C8] bg-white hover:bg-[#FFF6E8] transition"
             >
               {activeRole === 'teacher' && activeTeacher ? (
                 <TeacherAvatar teacher={activeTeacher} size="sm" />
               ) : (
-                <div className="w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">
+                <div className="w-7 h-7 rounded-full bg-[#13254B] text-white text-xs font-bold font-['Fredoka',sans-serif] flex items-center justify-center">
                   {currentUserInitials}
                 </div>
               )}
-              <span className="hidden lg:inline text-[13px] font-semibold text-slate-700 max-w-[130px] truncate">
+              <span className="hidden lg:inline text-[13px] font-bold text-[#13254B] max-w-[130px] truncate">
                 {currentUserDisplayName}
               </span>
             </button>
@@ -2926,7 +2760,7 @@ export default function App() {
 
         {/* Expandable Mobile Search Bar */}
         {mobileSearchOpen && (
-          <div className="md:hidden bg-white border-b border-slate-200/80 px-3 py-2.5 flex items-center gap-2 shrink-0 z-10">
+          <div className="md:hidden bg-white border-b border-[#E0D8C8] px-3 py-2.5 flex items-center gap-2 shrink-0 z-10">
             <div className="relative flex-1">
               <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -2935,13 +2769,13 @@ export default function App() {
                 value={globalQuery}
                 onChange={(e) => setGlobalQuery(e.target.value)}
                 placeholder="Search students, classes, homework..."
-                className="w-full h-10 pl-10 pr-9 rounded-xl bg-slate-100 border border-transparent focus:bg-white focus:border-blue-500 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition"
+                className="w-full h-10 pl-10 pr-9 rounded-xl bg-[#FFF6E8] border border-[#E0D8C8] focus:bg-white focus:border-[#FF7A30] text-sm text-[#13254B] placeholder:text-slate-400 outline-none transition"
               />
               {globalQuery && (
                 <button
                   type="button"
                   onClick={() => setGlobalQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[#13254B]"
                 >
                   <FiX className="w-4 h-4" />
                 </button>
@@ -2950,28 +2784,28 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileSearchOpen(false)}
-              className="px-2.5 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800"
+              className="px-2.5 py-2 text-xs font-bold text-[#13254B]/70 hover:text-[#13254B]"
             >
               Cancel
             </button>
           </div>
         )}
 
-        {/* Incoming Push Banner — iOS-style toast card */}
+        {/* Incoming Push Banner — Funda toast card */}
         {incomingPushBanner && (
           <div className="fixed top-[68px] left-3 right-3 z-50 animate-in slide-in-from-top-2 duration-300 md:left-auto md:right-5 md:w-96">
-            <div className="bg-white rounded-2xl shadow-[0_8px_32px_rgba(15,23,42,0.18)] border border-slate-100 p-3.5 flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 shadow-sm shadow-blue-600/30">
+            <div className="bg-white rounded-2xl shadow-[0_8px_32px_rgba(19,37,75,0.18)] border border-[#E0D8C8] p-3.5 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FF7A30] flex items-center justify-center shrink-0 shadow-sm shadow-[#FF7A30]/30">
                 <FiBellRing className="w-4.5 h-4.5 text-white" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-bold text-slate-900 leading-tight truncate">{incomingPushBanner.title}</p>
+                <p className="text-[13px] font-bold font-['Fredoka',sans-serif] text-[#13254B] leading-tight truncate">{incomingPushBanner.title}</p>
                 <p className="text-[12px] text-slate-500 mt-0.5 line-clamp-2 leading-snug">{incomingPushBanner.body}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setIncomingPushBanner(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 -mt-0.5 -mr-0.5 transition"
+                className="p-1 rounded-lg text-slate-400 hover:text-[#13254B] hover:bg-[#FFF6E8] shrink-0 -mt-0.5 -mr-0.5 transition"
                 aria-label="Dismiss alert"
               >
                 <FiX className="w-4 h-4" />
@@ -2982,8 +2816,8 @@ export default function App() {
 
         {/* Global Toast — centered pill */}
         {toastMsg && (
-          <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-auto max-w-[90vw] bg-slate-900 text-white px-4 py-2.5 rounded-full shadow-lg text-[13px] font-semibold flex items-center gap-2 whitespace-nowrap">
-            <FiCheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+          <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-auto max-w-[90vw] bg-[#13254B] text-white px-4 py-2.5 rounded-full shadow-lg text-[13px] font-semibold flex items-center gap-2 whitespace-nowrap">
+            <FiCheckCircle className="w-4 h-4 text-[#34B27B] shrink-0" />
             <span>{toastMsg.text}</span>
           </div>
         )}
@@ -2998,11 +2832,11 @@ export default function App() {
               <>
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 mb-0.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#FF7A30] mb-0.5">
                       <FiBuilding className="w-3.5 h-3.5" />
                       <span>Application Admin Console • Multi-School Tenant Management</span>
                     </div>
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                    <h1 className="text-2xl font-bold font-['Fredoka',sans-serif] tracking-tight text-[#13254B]">
                       {superAdminTab === 'schools'
                         ? 'Onboarded Schools & Campuses'
                         : superAdminTab === 'analytics'
@@ -3014,7 +2848,7 @@ export default function App() {
                   {superAdminTab === 'schools' && (
                     <button
                       onClick={openCreateSchoolModal}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold shadow-sm shadow-blue-600/20 self-start sm:self-auto"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 self-start sm:self-auto active:scale-95 transition"
                     >
                       <FiPlus className="w-4 h-4" />
                       <span>Onboard New School</span>
@@ -3024,20 +2858,20 @@ export default function App() {
 
                 {/* Mobile Notification Enable Banner if not granted */}
                 {pushNotificationStatus !== 'granted' && (
-                  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="bg-white border-2 border-[#5AB0F5]/40 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                     <div className="flex items-center gap-3">
-                      <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-xs shrink-0">
-                        <FiBell className="w-5 h-5" />
+                      <div className="p-2.5 rounded-2xl bg-[#5AB0F5]/15 text-[#13254B] shrink-0">
+                        <FiBell className="w-5 h-5 text-[#FF7A30]" />
                       </div>
                       <div>
-                        <h4 className="text-sm font-bold text-slate-900">Enable Push Notifications</h4>
+                        <h4 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">Enable Push Notifications</h4>
                         <p className="text-xs text-slate-600">Get instant alerts and audio chimes when teachers post homework or school circulars are published.</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={handleEnablePushNotifications}
-                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shrink-0 shadow-xs"
+                      className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-bold font-['Fredoka',sans-serif] transition flex items-center justify-center gap-2 shrink-0 shadow-sm active:scale-95"
                     >
                       <FiBellRing className="w-4 h-4" />
                       <span>Enable Notifications Now</span>
@@ -3046,46 +2880,50 @@ export default function App() {
                 )}
 
                 {/* Network KPI Summary Row */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
                   {[
                     {
                       label: 'Registered Campuses',
                       value: schools.length,
                       sub: 'Active multi-school branches',
-                      icon: <FiBuilding className="w-4 h-4 text-blue-600" />
+                      iconBg: 'bg-[#FF7A30]/15 text-[#FF7A30]',
+                      icon: <FiBuilding className="w-4 h-4" />
                     },
                     {
                       label: 'Total Network Students',
                       value: students.length,
                       sub: `Across ${classes.length} total sections`,
-                      icon: <FiUsers className="w-4 h-4 text-blue-600" />
+                      iconBg: 'bg-[#5AB0F5]/15 text-[#13254B]',
+                      icon: <FiUsers className="w-4 h-4 text-[#5AB0F5]" />
                     },
                     {
                       label: 'Total Faculty Members',
                       value: teachers.length,
                       sub: 'Verified teaching staff',
-                      icon: <FiAward className="w-4 h-4 text-blue-600" />
+                      iconBg: 'bg-[#34B27B]/15 text-[#34B27B]',
+                      icon: <FiAward className="w-4 h-4" />
                     },
                     {
                       label: 'Network Assignments',
                       value: homeworkList.length,
                       sub: 'Active daily homework',
-                      icon: <FiBookOpen className="w-4 h-4 text-blue-600" />
+                      iconBg: 'bg-[#FFC940]/20 text-[#13254B]',
+                      icon: <FiBookOpen className="w-4 h-4" />
                     }
                   ].map((kpi) => (
                     <div
                       key={kpi.label}
-                      className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
+                      className="bg-white rounded-2xl border border-[#E0D8C8] p-4 sm:p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)]"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[13px] font-medium text-slate-500">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs sm:text-[13px] font-semibold text-slate-500">
                           {kpi.label}
                         </span>
-                        <span className="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center">
+                        <span className={`w-8 h-8 rounded-xl ${kpi.iconBg} flex items-center justify-center shrink-0`}>
                           {kpi.icon}
                         </span>
                       </div>
-                      <p className="text-2xl font-bold tracking-tight text-slate-900 mt-3">
+                      <p className="text-2xl font-bold font-['Fredoka',sans-serif] tracking-tight text-[#13254B] mt-2.5">
                         {kpi.value}
                       </p>
                       <p className="text-xs text-slate-400 mt-1">{kpi.sub}</p>
@@ -3102,21 +2940,21 @@ export default function App() {
                         value={adminSchoolSearch}
                         onChange={(e) => setAdminSchoolSearch(e.target.value)}
                         placeholder="Search school name, city, principal, or code..."
-                        className="w-full min-h-[40px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-slate-200 text-sm"
+                        className="w-full min-h-[42px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                       />
                     </div>
 
                     {filteredAdminSchools.length === 0 ? (
-                      <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
-                        <FiBuilding className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-                        <h3 className="text-base font-bold text-slate-800">No School Campuses Configured</h3>
+                      <div className="bg-white rounded-3xl border-2 border-dashed border-[#E0D8C8] p-12 text-center">
+                        <FiBuilding className="w-10 h-10 text-[#FF7A30]/60 mx-auto mb-3" />
+                        <h3 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">No School Campuses Configured</h3>
                         <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
                           Get started by onboarding your first school campus into the platform.
                         </p>
                         <button
                           type="button"
                           onClick={openCreateSchoolModal}
-                          className="mt-4 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm"
+                          className="mt-4 px-4 py-2.5 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-sm font-bold font-['Fredoka',sans-serif] inline-flex items-center gap-2 shadow-sm active:scale-95 transition"
                         >
                           <FiPlus className="w-4 h-4" />
                           <span>Onboard First School</span>
@@ -3142,10 +2980,10 @@ export default function App() {
                         return (
                           <div
                             key={sch.id}
-                            className={`bg-white rounded-2xl border p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-4 transition ${
+                            className={`bg-white rounded-2xl border p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)] flex flex-col justify-between gap-4 transition ${
                               isSuspended
-                                ? 'border-amber-200 bg-amber-50/20'
-                                : 'border-slate-200/80 hover:border-blue-200'
+                                ? 'border-[#FFC940] bg-[#FFC940]/5'
+                                : 'border-[#E0D8C8] hover:border-[#FF7A30]/50'
                             }`}
                           >
                             <div>
@@ -3154,14 +2992,14 @@ export default function App() {
                                   <SchoolLogo school={sch} size="lg" />
                                   <div>
                                     <div className="flex flex-wrap items-center gap-2">
-                                      <h3 className="text-base font-bold text-slate-900">
+                                      <h3 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                                         {sch.name}
                                       </h3>
                                       <span
-                                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                                           isSuspended
-                                            ? 'bg-amber-100 text-amber-700'
-                                            : 'bg-emerald-50 text-emerald-600'
+                                            ? 'bg-[#FFC940]/25 text-[#13254B]'
+                                            : 'bg-[#34B27B]/15 text-[#34B27B]'
                                         }`}
                                       >
                                         {sch.status || 'Active'}
@@ -3169,14 +3007,14 @@ export default function App() {
                                     </div>
                                     <p className="text-xs text-slate-500 mt-1">
                                       {sch.city} • Code:{' '}
-                                      <span className="font-mono font-semibold text-slate-700">
+                                      <span className="font-mono font-semibold text-[#13254B]">
                                         {sch.code}
                                       </span>{' '}
                                       • Board: <span className="font-semibold">{sch.board}</span>
                                     </p>
                                     <p className="text-xs text-slate-500 mt-1">
                                       School Admin Login:{' '}
-                                      <span className="font-mono font-semibold text-blue-600">
+                                      <span className="font-mono font-semibold text-[#FF7A30]">
                                         @{sch.adminUsername || 'admin'}
                                       </span>{' '}
                                       • Pass:{' '}
@@ -3191,7 +3029,7 @@ export default function App() {
                                   <button
                                     type="button"
                                     onClick={() => openEditSchoolModal(sch)}
-                                    className="p-2 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50"
+                                    className="p-2 rounded-lg text-slate-400 hover:text-[#FF7A30] hover:bg-[#FF7A30]/10 transition"
                                     title="Edit school & admin credentials"
                                   >
                                     <FiEdit2 className="w-3.5 h-3.5" />
@@ -3200,7 +3038,7 @@ export default function App() {
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteSchool(sch.id)}
-                                      className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                      className="p-2 rounded-lg text-slate-400 hover:text-[#EF5D86] hover:bg-[#EF5D86]/10 transition"
                                       title="Remove school"
                                     >
                                       <FiTrash2 className="w-3.5 h-3.5" />
@@ -3209,27 +3047,27 @@ export default function App() {
                                 </div>
                               </div>
 
-                              <div className="mt-4 pt-3.5 border-t border-slate-100 grid grid-cols-4 gap-2 text-center">
-                                <div className="p-2 rounded-xl bg-slate-50">
-                                  <p className="text-sm font-bold text-slate-900">
+                              <div className="mt-4 pt-3.5 border-t border-[#EAE3D2] grid grid-cols-4 gap-2 text-center">
+                                <div className="p-2 rounded-xl bg-[#FFF6E8]">
+                                  <p className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                                     {schClassesCount}
                                   </p>
                                   <p className="text-[11px] text-slate-500">Classes</p>
                                 </div>
-                                <div className="p-2 rounded-xl bg-slate-50">
-                                  <p className="text-sm font-bold text-slate-900">
+                                <div className="p-2 rounded-xl bg-[#FFF6E8]">
+                                  <p className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                                     {schTeachersCount}
                                   </p>
                                   <p className="text-[11px] text-slate-500">Faculty</p>
                                 </div>
-                                <div className="p-2 rounded-xl bg-slate-50">
-                                  <p className="text-sm font-bold text-slate-900">
+                                <div className="p-2 rounded-xl bg-[#FFF6E8]">
+                                  <p className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                                     {schStudentsCount}
                                   </p>
                                   <p className="text-[11px] text-slate-500">Students</p>
                                 </div>
-                                <div className="p-2 rounded-xl bg-slate-50">
-                                  <p className="text-sm font-bold text-blue-600">
+                                <div className="p-2 rounded-xl bg-[#FFF6E8]">
+                                  <p className="text-sm font-bold font-['Fredoka',sans-serif] text-[#FF7A30]">
                                     {schHwCount}
                                   </p>
                                   <p className="text-[11px] text-slate-500">Tasks</p>
@@ -3237,19 +3075,19 @@ export default function App() {
                               </div>
                             </div>
 
-                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                            <div className="flex items-center justify-between pt-2 border-t border-[#EAE3D2] text-xs">
                               <span className="text-slate-500">
                                 Principal:{' '}
-                                <strong className="text-slate-700">{sch.principal}</strong>
+                                <strong className="text-[#13254B]">{sch.principal}</strong>
                               </span>
 
                               <button
                                 type="button"
                                 onClick={() => handleToggleSchoolStatus(sch.id)}
-                                className={`px-3 py-1.5 rounded-xl font-semibold border transition ${
+                                className={`px-3 py-1.5 rounded-xl font-bold border transition active:scale-95 ${
                                   isSuspended
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    ? 'bg-[#34B27B]/15 text-[#34B27B] border-[#34B27B]/30 hover:bg-[#34B27B]/25'
+                                    : 'bg-[#FFF6E8] text-[#13254B] border-[#E0D8C8] hover:bg-[#EAE3D2]/50'
                                 }`}
                               >
                                 {isSuspended ? 'Activate School' : 'Suspend Access'}
@@ -3264,14 +3102,14 @@ export default function App() {
                 )}
 
                 {superAdminTab === 'analytics' && (
-                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
-                    <h2 className="text-base font-bold text-slate-900">
+                  <div className="bg-white rounded-2xl border border-[#E0D8C8] p-6 shadow-[0_2px_10px_rgba(19,37,75,0.04)] space-y-4">
+                    <h2 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                       Campus-by-Campus Homework Performance
                     </h2>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse">
                         <thead>
-                          <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          <tr className="border-b border-[#EAE3D2] text-[11px] font-bold uppercase tracking-wider text-slate-400">
                             <th className="pb-3 pr-3">Campus</th>
                             <th className="pb-3 pr-3">Board & City</th>
                             <th className="pb-3 pr-3">Classes</th>
@@ -3279,19 +3117,19 @@ export default function App() {
                             <th className="pb-3 text-right">Principal</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 text-[13px]">
+                        <tbody className="divide-y divide-[#EAE3D2] text-[13px]">
                           {schools.map((sch) => (
-                            <tr key={sch.id} className="hover:bg-slate-50/80">
-                              <td className="py-3.5 pr-3 font-bold text-slate-900">
+                            <tr key={sch.id} className="hover:bg-[#FFF6E8]/60">
+                              <td className="py-3.5 pr-3 font-bold text-[#13254B]">
                                 {sch.name}
                               </td>
                               <td className="py-3.5 pr-3 text-slate-600">
                                 {sch.board} • {sch.city}
                               </td>
-                              <td className="py-3.5 pr-3 text-slate-700 font-semibold">
+                              <td className="py-3.5 pr-3 text-[#13254B] font-semibold">
                                 {classes.filter((c) => c.schoolId === sch.id).length}
                               </td>
-                              <td className="py-3.5 pr-3 text-slate-700 font-semibold">
+                              <td className="py-3.5 pr-3 text-[#13254B] font-semibold">
                                 {students.filter((s) => s.schoolId === sch.id).length}
                               </td>
                               <td className="py-3.5 text-right text-slate-500">
@@ -3306,22 +3144,22 @@ export default function App() {
                 )}
 
                 {superAdminTab === 'settings' && (
-                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 space-y-4 max-w-xl shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
-                    <h2 className="text-base font-bold text-slate-900">
+                  <div className="bg-white rounded-2xl border border-[#E0D8C8] p-6 space-y-4 max-w-xl shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
+                    <h2 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                       Global Platform Governance
                     </h2>
                     <p className="text-[13px] text-slate-500">
                       Manage multi-tenant school network, configurations, and administrative access.
                     </p>
-                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <div className="space-y-3 pt-2">
                       {/* Push Notification Setting */}
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+                      <div className="p-3.5 rounded-2xl bg-[#FFF6E8] border border-[#E0D8C8] flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                          <div className="w-9 h-9 rounded-xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center">
                             <FiBellRing className="w-4 h-4" />
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-slate-800">Mobile Push Notifications</p>
+                            <p className="text-xs font-bold text-[#13254B]">Mobile Push Notifications</p>
                             <p className="text-[11px] text-slate-500">
                               {pushNotificationStatus === 'granted'
                                 ? 'Active on this device (FCM & Web Push)'
@@ -3332,7 +3170,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setPushModalOpen(true)}
-                          className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
+                          className="px-3.5 py-1.5 rounded-xl bg-white border border-[#E0D8C8] text-xs font-bold text-[#13254B] hover:bg-[#FFF6E8] transition shadow-2xs active:scale-95"
                         >
                           {pushNotificationStatus === 'granted' ? 'Manage' : 'Enable'}
                         </button>
@@ -3340,7 +3178,7 @@ export default function App() {
 
                       <button
                         onClick={handleLogout}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-[13px] font-semibold"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#EF5D86]/40 text-[#EF5D86] hover:bg-[#EF5D86]/10 text-[13px] font-bold active:scale-95 transition"
                       >
                         <FiLogOut className="w-3.5 h-3.5" />
                         <span>Sign out of Super Admin</span>
@@ -3352,22 +3190,22 @@ export default function App() {
             )}
 
             {/* ========================================================= */}
-            {/* 1. SCHOOL ADMIN PORTAL                                    */}
+            {/* 1. SCHOOL ADMIN PORTAL (FUNDA DESIGN SYSTEM)             */}
             {/* ========================================================= */}
             {activeRole === 'admin' && (
               <>
-                {/* Page Title + Right Date/Action Controls (Matching Reference) */}
+                {/* Page Title + Right Date/Action Controls */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 mb-0.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#FF7A30] mb-0.5">
                       <FiBuilding className="w-3.5 h-3.5" />
                       <span>
                         {activeSchool.name} • {activeSchool.city} ({activeSchool.code})
                       </span>
                     </div>
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                    <h1 className="text-2xl font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                       {adminTab === 'overview'
-                        ? 'Dashboard'
+                        ? 'Campus Overview'
                         : adminTab === 'classes'
                         ? 'Classes & Sections'
                         : adminTab === 'teachers'
@@ -3383,17 +3221,17 @@ export default function App() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="hidden lg:flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600">
-                      <FiCalendar className="w-3.5 h-3.5 text-slate-400" />
-                      <span>Nov 1, 2026 – Nov 21, 2026</span>
-                      <span className="text-slate-300">|</span>
-                      <span className="text-slate-800 font-semibold">{activeSchool.board}</span>
+                    <div className="hidden lg:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white border border-[#E0D8C8] text-xs font-medium text-[#13254B]">
+                      <FiCalendar className="w-3.5 h-3.5 text-[#5AB0F5]" />
+                      <span>Term 3 • 2026 Academic Year</span>
+                      <span className="text-[#E0D8C8]">|</span>
+                      <span className="text-[#FF7A30] font-bold">{activeSchool.board}</span>
                     </div>
 
                     {adminTab === 'schools' && (
                       <button
                         onClick={openCreateSchoolModal}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold shadow-sm shadow-blue-600/20"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 transition"
                       >
                         <FiPlus className="w-4 h-4" />
                         <span>Add School</span>
@@ -3402,7 +3240,7 @@ export default function App() {
                     {adminTab === 'classes' && (
                       <button
                         onClick={openCreateClassModal}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold shadow-sm shadow-blue-600/20"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 transition"
                       >
                         <FiPlus className="w-4 h-4" />
                         <span>Add Class</span>
@@ -3411,7 +3249,7 @@ export default function App() {
                     {adminTab === 'teachers' && (
                       <button
                         onClick={openCreateTeacherModal}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold shadow-sm shadow-blue-600/20"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 transition"
                       >
                         <FiPlus className="w-4 h-4" />
                         <span>Add Faculty</span>
@@ -3420,7 +3258,7 @@ export default function App() {
                     {adminTab === 'students' && (
                       <button
                         onClick={openCreateStudentModal}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold shadow-sm shadow-blue-600/20"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 transition"
                       >
                         <FiPlus className="w-4 h-4" />
                         <span>Enroll Student</span>
@@ -3430,14 +3268,14 @@ export default function App() {
                       <>
                         <button
                           onClick={() => setAdminTab('classes')}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[13px] font-semibold"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white border border-[#E0D8C8] hover:bg-[#FFF6E8] text-[#13254B] text-[13px] font-bold transition"
                         >
                           <FiPlus className="w-3.5 h-3.5" />
                           <span>Manage Classes</span>
                         </button>
                         <button
                           onClick={() => setAdminTab('circulars')}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold shadow-sm shadow-blue-600/20"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 transition"
                         >
                           <FiDownload className="w-3.5 h-3.5" />
                           <span>Broadcast Notice</span>
@@ -3457,10 +3295,10 @@ export default function App() {
                       key={tab.id}
                       type="button"
                       onClick={() => setAdminTab(tab.id)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition active:scale-95 ${
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap border transition active:scale-95 ${
                         adminTab === tab.id
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          ? 'bg-[#FF7A30] text-white border-[#FF7A30] shadow-xs'
+                          : 'bg-white text-[#13254B] border-[#E0D8C8] hover:bg-[#FFF6E8]'
                       }`}
                     >
                       {tab.icon}
@@ -3469,11 +3307,11 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* DASHBOARD OVERVIEW (MATCHING REFERENCE BENTO GRID) */}
+                {/* DASHBOARD OVERVIEW (FUNDA DESIGN SYSTEM) */}
                 {adminTab === 'overview' && (
                   <div className="space-y-5">
                     {/* Row 1: 4 Metric KPI Cards with Trend Pills */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
                       {[
                         {
                           label: 'Total Students',
@@ -3481,7 +3319,8 @@ export default function App() {
                           trend: '+12.4%',
                           positive: true,
                           sub: `in ${activeSchool.shortName}`,
-                          icon: <FiUsers className="w-4 h-4 text-blue-600" />
+                          iconBg: 'bg-[#5AB0F5]/15 text-[#13254B]',
+                          icon: <FiUsers className="w-4 h-4 text-[#5AB0F5]" />
                         },
                         {
                           label: 'Active Faculty',
@@ -3489,7 +3328,8 @@ export default function App() {
                           trend: '+4.2%',
                           positive: true,
                           sub: `across ${schoolClasses.length} sections`,
-                          icon: <FiAward className="w-4 h-4 text-blue-600" />
+                          iconBg: 'bg-[#FF7A30]/15 text-[#FF7A30]',
+                          icon: <FiAward className="w-4 h-4" />
                         },
                         {
                           label: 'Active Assignments',
@@ -3497,7 +3337,8 @@ export default function App() {
                           trend: '+8.5%',
                           positive: true,
                           sub: 'assigned this week',
-                          icon: <FiBookOpen className="w-4 h-4 text-blue-600" />
+                          iconBg: 'bg-[#FFC940]/20 text-[#13254B]',
+                          icon: <FiBookOpen className="w-4 h-4" />
                         },
                         {
                           label: 'Completion Rate',
@@ -3505,30 +3346,31 @@ export default function App() {
                           trend: '+6.1%',
                           positive: true,
                           sub: `${schools.length} active campuses`,
-                          icon: <FiCheckCircle className="w-4 h-4 text-blue-600" />
+                          iconBg: 'bg-[#34B27B]/15 text-[#34B27B]',
+                          icon: <FiCheckCircle className="w-4 h-4" />
                         }
                       ].map((kpi) => (
                         <div
                           key={kpi.label}
-                          className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:border-blue-200 transition"
+                          className="bg-white rounded-2xl border border-[#E0D8C8] p-4 sm:p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)] hover:border-[#FF7A30]/50 transition"
                         >
-                          <div className="flex items-center justify-between">
-                            <span className="text-[13px] font-medium text-slate-500">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs sm:text-[13px] font-semibold text-slate-500">
                               {kpi.label}
                             </span>
-                            <span className="w-7 h-7 rounded-lg bg-blue-50 flex items-center justify-center">
+                            <span className={`w-8 h-8 rounded-xl ${kpi.iconBg} flex items-center justify-center shrink-0`}>
                               {kpi.icon}
                             </span>
                           </div>
-                          <div className="mt-3 flex items-baseline gap-2.5">
-                            <span className="text-2xl font-bold tracking-tight text-slate-900">
+                          <div className="mt-2.5 flex items-baseline gap-2 flex-wrap">
+                            <span className="text-2xl font-bold font-['Fredoka',sans-serif] tracking-tight text-[#13254B]">
                               {kpi.value}
                             </span>
                             <span
-                              className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                              className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${
                                 kpi.positive
-                                  ? 'bg-emerald-50 text-emerald-600'
-                                  : 'bg-rose-50 text-rose-600'
+                                  ? 'bg-[#34B27B]/15 text-[#34B27B]'
+                                  : 'bg-[#EF5D86]/15 text-[#EF5D86]'
                               }`}
                             >
                               {kpi.positive ? (
@@ -3547,17 +3389,17 @@ export default function App() {
                     {/* Row 2: Main Analytics Card (Left 2/3) + Most Day Active Bar Chart (Right 1/3) */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                       {/* Left 2/3: Submission Velocity Line Chart + 3-Segment Distribution Bar */}
-                      <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-5">
+                      <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E0D8C8] p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)] flex flex-col justify-between gap-5">
                         <div className="grid grid-cols-1 md:grid-cols-5 gap-4 items-center">
                           <div className="md:col-span-2 space-y-2">
-                            <p className="text-[14px] font-semibold text-slate-800">
+                            <p className="text-[14px] font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                               Homework Submissions
                             </p>
-                            <p className="text-3xl font-extrabold tracking-tight text-slate-900">
+                            <p className="text-3xl font-extrabold font-['Fredoka',sans-serif] tracking-tight text-[#13254B]">
                               {liveSchoolCompletionRate}%
                             </p>
                             <div className="flex items-center gap-2">
-                              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600 text-[11px] font-semibold">
+                              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#34B27B]/15 text-[#34B27B] text-[11px] font-bold">
                                 ▲ 14.4%
                               </span>
                               <span className="text-xs text-slate-400">
@@ -3572,18 +3414,18 @@ export default function App() {
                               viewBox="0 0 340 120"
                               className="w-full h-28 overflow-visible"
                             >
-                              <line x1="0" y1="25" x2="340" y2="25" stroke="#F1F5F9" strokeWidth="1" />
-                              <line x1="0" y1="60" x2="340" y2="60" stroke="#F1F5F9" strokeWidth="1" />
-                              <line x1="0" y1="95" x2="340" y2="95" stroke="#F1F5F9" strokeWidth="1" />
+                              <line x1="0" y1="25" x2="340" y2="25" stroke="#EAE3D2" strokeWidth="1" />
+                              <line x1="0" y1="60" x2="340" y2="60" stroke="#EAE3D2" strokeWidth="1" />
+                              <line x1="0" y1="95" x2="340" y2="95" stroke="#EAE3D2" strokeWidth="1" />
                               <defs>
-                                <linearGradient id="blueAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="0%" stopColor="#2563EB" stopOpacity="0.18" />
-                                  <stop offset="100%" stopColor="#2563EB" stopOpacity="0" />
+                                <linearGradient id="fundaAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                  <stop offset="0%" stopColor="#FF7A30" stopOpacity="0.22" />
+                                  <stop offset="100%" stopColor="#FF7A30" stopOpacity="0" />
                                 </linearGradient>
                               </defs>
                               <path
                                 d="M 10 82 L 65 78 L 120 42 L 175 64 L 230 56 L 285 32 L 330 22 L 330 105 L 10 105 Z"
-                                fill="url(#blueAreaGrad)"
+                                fill="url(#fundaAreaGrad)"
                               />
                               <path
                                 d="M 10 90 L 65 86 L 120 72 L 175 74 L 230 62 L 285 52 L 330 46"
@@ -3595,12 +3437,12 @@ export default function App() {
                               <path
                                 d="M 10 82 L 65 78 L 120 42 L 175 64 L 230 56 L 285 32 L 330 22"
                                 fill="none"
-                                stroke="#2563EB"
+                                stroke="#FF7A30"
                                 strokeWidth="2.5"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                               />
-                              <circle cx="285" cy="32" r="4" fill="#2563EB" stroke="#FFFFFF" strokeWidth="2" />
+                              <circle cx="285" cy="32" r="4" fill="#FF7A30" stroke="#FFFFFF" strokeWidth="2" />
                             </svg>
                             <div className="flex justify-between text-[11px] text-slate-400 px-1">
                               <span>Mon</span>
@@ -3614,9 +3456,9 @@ export default function App() {
                         </div>
 
                         {/* Sub-card: Enrollment Breakdown with 3-Color Bottom Progress Bar */}
-                        <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
+                        <div className="rounded-xl border border-[#EAE3D2] bg-[#FFF6E8]/70 p-4">
                           <div className="flex items-center justify-between mb-3">
-                            <span className="text-xs font-semibold text-slate-700">
+                            <span className="text-xs font-bold text-[#13254B]">
                               Class Distribution ({activeSchool.shortName})
                             </span>
                             <FiMoreHorizontal className="w-4 h-4 text-slate-400" />
@@ -3627,37 +3469,37 @@ export default function App() {
                                 (s) => s.classSection === cls.name
                               ).length;
                               const dotColors = [
-                                'text-blue-600',
-                                'text-emerald-600',
-                                'text-amber-500'
+                                'text-[#FF7A30]',
+                                'text-[#34B27B]',
+                                'text-[#5AB0F5]'
                               ];
                               return (
                                 <div key={cls.id}>
                                   <div className="flex items-center gap-1.5">
-                                    <span className={`font-bold text-base ${dotColors[idx % 3]}`}>
+                                    <span className={`font-bold font-['Fredoka',sans-serif] text-base ${dotColors[idx % 3]}`}>
                                       {count}
                                     </span>
                                     <span className="text-xs text-slate-500">students</span>
                                   </div>
-                                  <p className="text-xs font-medium text-slate-600 mt-0.5">
+                                  <p className="text-xs font-semibold text-[#13254B] mt-0.5">
                                     {cls.name}
                                   </p>
                                 </div>
                               );
                             })}
                           </div>
-                          <div className="h-2 w-full rounded-full overflow-hidden flex gap-1 bg-slate-200/70">
-                            <div className="h-full bg-blue-600 rounded-l-full" style={{ width: '50%' }} />
-                            <div className="h-full bg-emerald-500" style={{ width: '32%' }} />
-                            <div className="h-full bg-amber-400 rounded-r-full" style={{ width: '18%' }} />
+                          <div className="h-2 w-full rounded-full overflow-hidden flex gap-1 bg-[#EAE3D2]">
+                            <div className="h-full bg-[#FF7A30] rounded-l-full" style={{ width: '50%' }} />
+                            <div className="h-full bg-[#34B27B]" style={{ width: '32%' }} />
+                            <div className="h-full bg-[#5AB0F5] rounded-r-full" style={{ width: '18%' }} />
                           </div>
                         </div>
                       </div>
 
                       {/* Right 1/3: Most Day Active Vertical Bar Card */}
-                      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between">
+                      <div className="bg-white rounded-2xl border border-[#E0D8C8] p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)] flex flex-col justify-between">
                         <div className="flex items-center justify-between">
-                          <h3 className="text-[14px] font-semibold text-slate-800">
+                          <h3 className="text-[14px] font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                             Most Day Active
                           </h3>
                           <FiMoreHorizontal className="w-4 h-4 text-slate-400" />
@@ -3678,21 +3520,21 @@ export default function App() {
                               className="flex flex-col items-center gap-2 h-full justify-end"
                             >
                               {bar.badge && (
-                                <span className="text-[10px] font-bold text-slate-700">
+                                <span className="text-[10px] font-bold text-[#FF7A30]">
                                   {bar.badge}
                                 </span>
                               )}
                               <div
                                 className={`w-full max-w-[26px] rounded-xl transition-all ${
                                   bar.active
-                                    ? 'bg-gradient-to-b from-blue-500 to-blue-600 shadow-sm shadow-blue-500/30'
-                                    : 'bg-slate-100 hover:bg-slate-200/80'
+                                    ? 'bg-gradient-to-b from-[#FF7A30] to-[#E0641B] shadow-sm shadow-[#FF7A30]/30'
+                                    : 'bg-[#FFF6E8] border border-[#EAE3D2] hover:bg-[#EAE3D2]/60'
                                 }`}
                                 style={{ height: `${bar.pct}%` }}
                               />
                               <span
-                                className={`text-[11px] font-semibold ${
-                                  bar.active ? 'text-blue-600' : 'text-slate-400'
+                                className={`text-[11px] font-bold ${
+                                  bar.active ? 'text-[#FF7A30]' : 'text-slate-400'
                                 }`}
                               >
                                 {bar.day}
@@ -3706,14 +3548,14 @@ export default function App() {
                     {/* Row 3: Left 2/3 Clean Data Table + Right 1/3 Radial Gauge & AI Assistant */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
                       {/* Left 2/3: Active Homework & Class Performance Table */}
-                      <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                      <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E0D8C8] p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                         <div className="flex items-center justify-between mb-4">
-                          <h3 className="text-[15px] font-bold text-slate-900">
+                          <h3 className="text-[15px] font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                             Active Homework Tasks
                           </h3>
                           <button
                             onClick={() => setAdminTab('classes')}
-                            className="text-xs font-semibold text-blue-600 hover:underline"
+                            className="text-xs font-bold text-[#FF7A30] hover:underline"
                           >
                             View all classes
                           </button>
@@ -3722,7 +3564,7 @@ export default function App() {
                         <div className="overflow-x-auto">
                           <table className="w-full text-left border-collapse">
                             <thead>
-                              <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                              <tr className="border-b border-[#EAE3D2] text-[11px] font-bold uppercase tracking-wider text-slate-400">
                                 <th className="pb-3 pr-3">Class</th>
                                 <th className="pb-3 pr-3">Assignment</th>
                                 <th className="pb-3 pr-3">Submitted</th>
@@ -3730,7 +3572,7 @@ export default function App() {
                                 <th className="pb-3 text-right">Due</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 text-[13px]">
+                            <tbody className="divide-y divide-[#EAE3D2] text-[13px]">
                               {schoolHomeworkList.map((hw) => {
                                 const clsTotal = schoolStudents.filter(
                                   (s) => s.classSection === hw.classSection
@@ -3742,17 +3584,17 @@ export default function App() {
                                       )
                                     : 0;
                                 return (
-                                  <tr key={hw.id} className="hover:bg-slate-50/80">
+                                  <tr key={hw.id} className="hover:bg-[#FFF6E8]/60">
                                     <td className="py-3.5 pr-3 font-mono text-xs text-slate-500 whitespace-nowrap">
                                       {hw.classSection}
                                     </td>
                                     <td className="py-3.5 pr-3">
                                       <div className="flex items-center gap-2.5">
-                                        <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                                        <span className="w-8 h-8 rounded-xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center shrink-0">
                                           <FiBookOpen className="w-3.5 h-3.5" />
                                         </span>
                                         <div className="min-w-0">
-                                          <p className="font-semibold text-slate-800 truncate max-w-[220px]">
+                                          <p className="font-bold text-[#13254B] truncate max-w-[220px]">
                                             {hw.title}
                                           </p>
                                           <p className="text-xs text-slate-400">
@@ -3766,10 +3608,10 @@ export default function App() {
                                     </td>
                                     <td className="py-3.5 pr-3 whitespace-nowrap">
                                       <span
-                                        className={`inline-flex items-center gap-1 font-semibold ${
+                                        className={`inline-flex items-center gap-1 font-bold ${
                                           pct >= 50
-                                            ? 'text-emerald-600'
-                                            : 'text-amber-600'
+                                            ? 'text-[#34B27B]'
+                                            : 'text-[#FF7A30]'
                                         }`}
                                       >
                                         ● {pct}%
@@ -3786,12 +3628,12 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Right 1/3 Stack: Semi-Circle Gauge Card + Glowing Blue Orb AI Assistant */}
+                      {/* Right 1/3 Stack: Semi-Circle Gauge Card + AI Assistant */}
                       <div className="space-y-4">
                         {/* Semi-Circular Segmented Radial Gauge Card */}
-                        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                        <div className="bg-white rounded-2xl border border-[#E0D8C8] p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                           <div className="flex items-center justify-between mb-2">
-                            <h3 className="text-[14px] font-semibold text-slate-800">
+                            <h3 className="text-[14px] font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                               Parent Engagement Rate
                             </h3>
                             <FiMoreHorizontal className="w-4 h-4 text-slate-400" />
@@ -3818,7 +3660,7 @@ export default function App() {
                                     y1={y1}
                                     x2={x2}
                                     y2={y2}
-                                    stroke={filled ? '#10B981' : '#E2E8F0'}
+                                    stroke={filled ? '#34B27B' : '#EAE3D2'}
                                     strokeWidth="4.5"
                                     strokeLinecap="round"
                                   />
@@ -3826,7 +3668,7 @@ export default function App() {
                               })}
                             </svg>
                             <div className="-mt-12 text-center">
-                              <p className="text-2xl font-extrabold text-slate-900">
+                              <p className="text-2xl font-extrabold font-['Fredoka',sans-serif] text-[#13254B]">
                                 68%
                               </p>
                               <p className="text-[11px] text-slate-400 mt-0.5">
@@ -3836,20 +3678,20 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setAdminTab('students')}
-                              className="mt-4 px-3.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                              className="mt-4 px-3.5 py-1.5 rounded-xl border border-[#E0D8C8] hover:bg-[#FFF6E8] text-xs font-bold text-[#13254B] transition active:scale-95"
                             >
                               Show details
                             </button>
                           </div>
                         </div>
 
-                        {/* AI Assistant Card with Glowing Blue Sphere */}
-                        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] space-y-4">
+                        {/* AI Assistant Card */}
+                        <div className="bg-white rounded-2xl border border-[#E0D8C8] p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)] space-y-4">
                           <div className="flex items-center justify-between">
-                            <h3 className="text-[14px] font-semibold text-slate-800">
+                            <h3 className="text-[14px] font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                               AI Assistant
                             </h3>
-                            <FiSparkles className="w-4 h-4 text-blue-600" />
+                            <FiSparkles className="w-4 h-4 text-[#FF7A30]" />
                           </div>
 
                           <div className="flex flex-col items-center py-2">
@@ -3861,7 +3703,7 @@ export default function App() {
 
                           <form
                             onSubmit={handleAiSubmit}
-                            className="flex items-center gap-1.5 p-1.5 rounded-full bg-slate-100/90 border border-slate-200/80"
+                            className="flex items-center gap-1.5 p-1.5 rounded-full bg-[#FFF6E8] border border-[#E0D8C8]"
                           >
                             <span className="p-1.5 text-slate-400">
                               <FiPaperclip className="w-3.5 h-3.5" />
@@ -3871,11 +3713,11 @@ export default function App() {
                               value={aiPrompt}
                               onChange={(e) => setAiPrompt(e.target.value)}
                               placeholder="Ask me anything..."
-                              className="flex-1 bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:shadow-none border-none"
+                              className="flex-1 bg-transparent text-xs text-[#13254B] placeholder:text-slate-400 focus:outline-none focus:shadow-none border-none"
                             />
                             <button
                               type="submit"
-                              className="w-7 h-7 rounded-full bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shrink-0 transition"
+                              className="w-7 h-7 rounded-full bg-[#FF7A30] hover:bg-[#E0641B] text-white flex items-center justify-center shrink-0 transition active:scale-95"
                             >
                               <FiSend className="w-3 h-3" />
                             </button>
@@ -4079,7 +3921,7 @@ export default function App() {
                         value={adminClassSearch}
                         onChange={(e) => setAdminClassSearch(e.target.value)}
                         placeholder="Filter classes, rooms, or class teachers..."
-                        className="w-full min-h-[40px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-slate-200 text-sm"
+                        className="w-full min-h-[42px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                       />
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -4097,16 +3939,16 @@ export default function App() {
                         return (
                           <div
                             key={cls.id}
-                            className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col justify-between gap-4 hover:border-blue-200 transition"
+                            className="bg-white rounded-2xl border border-[#E0D8C8] p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)] flex flex-col justify-between gap-4 hover:border-[#FF7A30]/50 transition"
                           >
                             <div>
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex items-center gap-3">
-                                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-sm">
+                                  <div className="w-10 h-10 rounded-xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center font-bold font-['Fredoka',sans-serif] text-sm">
                                     {cls.section}
                                   </div>
                                   <div>
-                                    <h3 className="text-base font-bold text-slate-900">
+                                    <h3 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                                       {cls.name}
                                     </h3>
                                     <p className="text-xs text-slate-500 mt-0.5">
@@ -4117,14 +3959,14 @@ export default function App() {
                                 <div className="flex items-center gap-1">
                                   <button
                                     onClick={() => openEditClassModal(cls)}
-                                    className="p-2 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50"
+                                    className="p-2 rounded-lg text-slate-400 hover:text-[#FF7A30] hover:bg-[#FF7A30]/10 transition"
                                     title="Edit class"
                                   >
                                     <FiEdit2 className="w-3.5 h-3.5" />
                                   </button>
                                   <button
                                     onClick={() => handleDeleteClass(cls.id)}
-                                    className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                    className="p-2 rounded-lg text-slate-400 hover:text-[#EF5D86] hover:bg-[#EF5D86]/10 transition"
                                     title="Delete class"
                                   >
                                     <FiTrash2 className="w-3.5 h-3.5" />
@@ -4132,11 +3974,11 @@ export default function App() {
                                 </div>
                               </div>
 
-                              <div className="mt-4 pt-3 border-t border-slate-100 text-[13px] space-y-2">
+                              <div className="mt-4 pt-3 border-t border-[#EAE3D2] text-[13px] space-y-2">
                                 <div className="flex items-center gap-2 text-slate-600">
                                   <span className="text-slate-400">Class teacher:</span>
                                   {classTeacher ? (
-                                    <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#13254B]">
                                       <TeacherAvatar teacher={classTeacher} size="sm" />
                                       <span>{classTeacher.name}</span>
                                     </span>
@@ -4146,10 +3988,10 @@ export default function App() {
                                 </div>
                                 <p className="text-slate-600">
                                   <span className="text-slate-400">Enrolled: </span>
-                                  <span className="font-semibold text-slate-800">
+                                  <span className="font-semibold text-[#13254B]">
                                     {enrolledCount} students
                                   </span>
-                                  <span className="text-slate-300 mx-1.5">•</span>
+                                  <span className="text-[#E0D8C8] mx-1.5">•</span>
                                   <span>{hwCount} active tasks</span>
                                 </p>
                               </div>
@@ -4171,23 +4013,23 @@ export default function App() {
                         value={adminTeacherSearch}
                         onChange={(e) => setAdminTeacherSearch(e.target.value)}
                         placeholder="Search faculty by name, subject, or class..."
-                        className="w-full min-h-[40px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-slate-200 text-sm"
+                        className="w-full min-h-[42px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                       />
                     </div>
-                    <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                    <div className="bg-white rounded-2xl border border-[#E0D8C8] divide-y divide-[#EAE3D2] shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                       {filteredAdminTeachers.map((tch) => (
                         <div
                           key={tch.id}
-                          className="p-4 md:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-slate-50/60"
+                          className="p-4 md:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-[#FFF6E8]/50 transition"
                         >
                           <div className="flex items-start gap-3.5">
                             <TeacherAvatar teacher={tch} size="lg" />
                             <div className="space-y-1.5">
                               <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="text-sm font-bold text-slate-900">
+                                <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                                   {tch.name}
                                 </h3>
-                                <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono">
+                                <span className="text-xs px-2 py-0.5 rounded-md bg-[#FFF6E8] border border-[#E0D8C8] text-[#13254B] font-mono">
                                   @{tch.username}
                                 </span>
                               </div>
@@ -4198,7 +4040,7 @@ export default function App() {
                                 {tch.subjects.map((sub) => (
                                   <span
                                     key={sub}
-                                    className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 text-xs font-semibold"
+                                    className="px-2.5 py-0.5 rounded-full bg-[#FF7A30]/15 text-[#FF7A30] text-xs font-bold"
                                   >
                                     {sub}
                                   </span>
@@ -4206,7 +4048,7 @@ export default function App() {
                                 {tch.assignedClasses.map((cn) => (
                                   <span
                                     key={cn}
-                                    className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold"
+                                    className="px-2.5 py-0.5 rounded-full bg-[#5AB0F5]/15 text-[#13254B] text-xs font-semibold"
                                   >
                                     {cn}
                                   </span>
@@ -4218,13 +4060,13 @@ export default function App() {
                           <div className="flex items-center gap-2 shrink-0">
                             <button
                               onClick={() => openEditTeacherModal(tch)}
-                              className="px-3.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-[13px] font-semibold text-slate-700"
+                              className="px-3.5 py-1.5 rounded-xl border border-[#E0D8C8] hover:bg-[#FFF6E8] text-[13px] font-bold text-[#13254B] active:scale-95 transition"
                             >
                               Edit
                             </button>
                             <button
                               onClick={() => handleDeleteTeacher(tch.id)}
-                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              className="p-2 rounded-xl text-slate-400 hover:text-[#EF5D86] hover:bg-[#EF5D86]/10 transition"
                             >
                               <FiTrash2 className="w-4 h-4" />
                             </button>
@@ -4246,7 +4088,7 @@ export default function App() {
                           value={adminStudentSearch}
                           onChange={(e) => setAdminStudentSearch(e.target.value)}
                           placeholder="Search student, roll no, or parent mobile..."
-                          className="w-full min-h-[40px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-slate-200 text-sm"
+                          className="w-full min-h-[42px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                         />
                       </div>
                       <div className="w-full sm:w-48">
@@ -4261,26 +4103,26 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                    <div className="bg-white rounded-2xl border border-[#E0D8C8] divide-y divide-[#EAE3D2] shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                       {filteredAdminStudents.map((stu) => (
                         <div
                           key={stu.id}
-                          className="p-4 md:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-slate-50/60"
+                          className="p-4 md:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-[#FFF6E8]/50 transition"
                         >
                           <div className="flex items-center gap-3.5">
                             <StudentAvatar student={stu} size="lg" />
                             <div>
                               <div className="flex items-center gap-2">
-                                <h3 className="text-sm font-bold text-slate-900">
+                                <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                                   {stu.name}
                                 </h3>
-                                <span className="text-xs px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 font-semibold">
+                                <span className="text-xs px-2 py-0.5 rounded-full bg-[#5AB0F5]/15 text-[#13254B] font-bold">
                                   Roll #{stu.rollNo}
                                 </span>
                               </div>
                               <p className="text-[13px] text-slate-500 mt-1">
                                 Parent: {stu.parentName} ({stu.parentMobile}) • Login:{' '}
-                                <span className="font-mono text-slate-700">
+                                <span className="font-mono text-[#13254B]">
                                   {stu.parentUsername}
                                 </span>
                               </p>
@@ -4302,13 +4144,13 @@ export default function App() {
                             </div>
                             <button
                               onClick={() => openEditStudentModal(stu)}
-                              className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
+                              className="p-2 rounded-xl border border-[#E0D8C8] hover:bg-[#FFF6E8] text-[#13254B] transition"
                             >
                               <FiEdit2 className="w-3.5 h-3.5" />
                             </button>
                             <button
                               onClick={() => handleDeleteStudent(stu.id)}
-                              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              className="p-2 rounded-xl text-slate-400 hover:text-[#EF5D86] hover:bg-[#EF5D86]/10 transition"
                             >
                               <FiTrash2 className="w-3.5 h-3.5" />
                             </button>
@@ -4324,13 +4166,13 @@ export default function App() {
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                     <form
                       onSubmit={handlePublishNotice}
-                      className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4 h-fit shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
+                      className="bg-white rounded-2xl border border-[#E0D8C8] p-5 space-y-4 h-fit shadow-[0_2px_10px_rgba(19,37,75,0.04)]"
                     >
-                      <h2 className="text-base font-bold text-slate-900">
+                      <h2 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                         Publish School Circular
                       </h2>
                       <div>
-                        <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                        <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                           Title
                         </label>
                         <input
@@ -4338,12 +4180,12 @@ export default function App() {
                           value={noticeTitle}
                           onChange={(e) => setNoticeTitle(e.target.value)}
                           placeholder="e.g. Winter Uniform Guidelines"
-                          className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                          className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                         />
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                          <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                             Category
                           </label>
                           <Select
@@ -4358,7 +4200,7 @@ export default function App() {
                           />
                         </div>
                         <div>
-                          <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                          <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                             Audience
                           </label>
                           <Select
@@ -4372,18 +4214,18 @@ export default function App() {
                         </div>
                       </div>
                       <div>
-                        <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                        <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                           Event / Effective Date
                         </label>
                         <input
                           type="text"
                           value={noticeDate}
                           onChange={(e) => setNoticeDate(e.target.value)}
-                          className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                          className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                         />
                       </div>
                       <div>
-                        <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                        <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                           Message
                         </label>
                         <textarea
@@ -4391,33 +4233,33 @@ export default function App() {
                           value={noticeBody}
                           onChange={(e) => setNoticeBody(e.target.value)}
                           placeholder="Write circular details for parents..."
-                          className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                          className="w-full px-3.5 py-2 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                         />
                       </div>
                       <button
                         type="submit"
-                        className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/20"
+                        className="w-full py-2.5 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-sm font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 active:scale-[0.98] transition"
                       >
                         Broadcast Circular
                       </button>
                     </form>
 
-                    <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 h-fit shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                    <div className="bg-white rounded-2xl border border-[#E0D8C8] divide-y divide-[#EAE3D2] h-fit shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                       {schoolNotices.map((nt) => (
                         <div key={nt.id} className="p-5 space-y-2">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 font-semibold">
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#FF7A30]/15 text-[#FF7A30] font-bold">
                               {nt.category} • {nt.audience}
                             </span>
                             <span className="text-slate-400">{nt.date}</span>
                           </div>
-                          <h3 className="text-sm font-bold text-slate-900">
+                          <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                             {nt.title}
                           </h3>
                           <p className="text-[13px] text-slate-600 leading-relaxed">
                             {nt.body}
                           </p>
-                          <p className="text-xs text-slate-400 pt-1">
+                          <p className="text-xs text-[#34B27B] font-semibold pt-1">
                             Acknowledged by {nt.acknowledgedBy.length} parent(s)
                           </p>
                         </div>
@@ -4428,9 +4270,9 @@ export default function App() {
 
                 {/* BULK CSV TAB */}
                 {adminTab === 'csv' && (
-                  <div className="bg-white rounded-2xl border border-slate-200/80 p-5 md:p-6 space-y-4 max-w-2xl shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                  <div className="bg-white rounded-2xl border border-[#E0D8C8] p-5 md:p-6 space-y-4 max-w-2xl shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                     <div>
-                      <h2 className="text-base font-bold text-slate-900">
+                      <h2 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                         Bulk Student & Parent Onboarding
                       </h2>
                       <p className="text-[13px] text-slate-500 mt-1">
@@ -4441,12 +4283,12 @@ export default function App() {
                       rows={5}
                       value={csvInput}
                       onChange={(e) => setCsvInput(e.target.value)}
-                      className="w-full p-3.5 rounded-xl border border-slate-200 font-mono text-[13px]"
+                      className="w-full p-3.5 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] font-mono text-[13px] text-[#13254B] outline-none transition"
                     />
                     <button
                       type="button"
                       onClick={handleImportCsv}
-                      className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold shadow-sm shadow-blue-600/20"
+                      className="px-5 py-2.5 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 active:scale-95 transition"
                     >
                       Import Records
                     </button>
@@ -4455,16 +4297,16 @@ export default function App() {
 
                 {/* ADMIN SETTINGS TAB */}
                 {adminTab === 'profile' && (
-                  <div className="bg-white rounded-2xl border border-slate-200/80 p-5 md:p-6 space-y-5 max-w-xl shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                  <div className="bg-white rounded-2xl border border-[#E0D8C8] p-5 md:p-6 space-y-5 max-w-xl shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                     {/* School Profile Card with Logo */}
-                    <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <div className="flex items-center gap-4 p-4 rounded-2xl bg-[#FFF6E8] border border-[#E0D8C8]">
                       <SchoolLogo school={activeSchool} size="xl" />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <h3 className="text-base font-bold text-slate-900 truncate">
+                          <h3 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B] truncate">
                             {activeSchool.name || 'School Campus'}
                           </h3>
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-600">
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#34B27B]/15 text-[#34B27B]">
                             {activeSchool.status || 'Active'}
                           </span>
                         </div>
@@ -4474,7 +4316,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => openEditSchoolModal(activeSchool)}
-                          className="mt-2 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1"
+                          className="mt-2 text-xs font-bold text-[#FF7A30] hover:text-[#E0641B] hover:underline inline-flex items-center gap-1"
                         >
                           <FiEdit2 className="w-3 h-3" />
                           <span>Edit School Crest & Logo</span>
@@ -4482,12 +4324,12 @@ export default function App() {
                       </div>
                     </div>
 
-                    <h2 className="text-base font-bold text-slate-900">
+                    <h2 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                       School Preferences
                     </h2>
                     <div className="space-y-3 text-[13px]">
-                      <label className="flex items-center justify-between py-2.5 border-b border-slate-100">
-                        <span className="font-medium text-slate-700">
+                      <label className="flex items-center justify-between py-2.5 border-b border-[#EAE3D2]">
+                        <span className="font-semibold text-[#13254B]">
                           Auto-translate homework for parents
                         </span>
                         <input
@@ -4501,11 +4343,11 @@ export default function App() {
                             setSchoolSettings(updated);
                             dbSaveSchoolSettings(updated);
                           }}
-                          className="rounded text-blue-600"
+                          className="rounded accent-[#FF7A30]"
                         />
                       </label>
-                      <label className="flex items-center justify-between py-2.5 border-b border-slate-100">
-                        <span className="font-medium text-slate-700">
+                      <label className="flex items-center justify-between py-2.5 border-b border-[#EAE3D2]">
+                        <span className="font-semibold text-[#13254B]">
                           Daily evening WhatsApp digest
                         </span>
                         <input
@@ -4519,19 +4361,19 @@ export default function App() {
                             setSchoolSettings(updated);
                             dbSaveSchoolSettings(updated);
                           }}
-                          className="rounded text-blue-600"
+                          className="rounded accent-[#FF7A30]"
                         />
                       </label>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                    <div className="space-y-3 pt-2">
                       {/* Push Notification Setting */}
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+                      <div className="p-3.5 rounded-2xl bg-[#FFF6E8] border border-[#E0D8C8] flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                          <div className="w-9 h-9 rounded-xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center">
                             <FiBellRing className="w-4 h-4" />
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-slate-800">Mobile Push Notifications</p>
+                            <p className="text-xs font-bold text-[#13254B]">Mobile Push Notifications</p>
                             <p className="text-[11px] text-slate-500">
                               {pushNotificationStatus === 'granted'
                                 ? 'Active on this device (FCM & Web Push)'
@@ -4542,7 +4384,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setPushModalOpen(true)}
-                          className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
+                          className="px-3.5 py-1.5 rounded-xl bg-white border border-[#E0D8C8] text-xs font-bold text-[#13254B] hover:bg-[#FFF6E8] transition shadow-2xs active:scale-95"
                         >
                           {pushNotificationStatus === 'granted' ? 'Manage' : 'Enable'}
                         </button>
@@ -4550,7 +4392,7 @@ export default function App() {
 
                       <button
                         onClick={handleLogout}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-[13px] font-semibold"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#EF5D86]/40 text-[#EF5D86] hover:bg-[#EF5D86]/10 text-[13px] font-bold active:scale-95 transition"
                       >
                         <FiLogOut className="w-3.5 h-3.5" />
                         <span>Sign out of Admin Portal</span>
@@ -4562,7 +4404,7 @@ export default function App() {
             )}
 
             {/* ========================================================= */}
-            {/* 2. TEACHER PORTAL                                         */}
+            {/* 2. TEACHER PORTAL (FUNDA DESIGN SYSTEM)                   */}
             {/* ========================================================= */}
             {activeRole === 'teacher' && (
               <>
@@ -4570,10 +4412,10 @@ export default function App() {
                   <div className="flex items-center gap-3">
                     {activeTeacher && <TeacherAvatar teacher={activeTeacher} size="lg" />}
                     <div>
-                      <p className="text-xs font-medium text-slate-400">
+                      <p className="text-xs font-bold text-[#FF7A30]">
                         {activeTeacher?.name} • {activeTeacher?.assignedClasses.join(', ')}
                       </p>
-                      <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                      <h1 className="text-2xl font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                         {teacherTab === 'tracker'
                           ? 'Faculty Dashboard'
                           : teacherTab === 'post'
@@ -4588,7 +4430,7 @@ export default function App() {
                   {teacherTab !== 'post' && (
                     <button
                       onClick={() => setTeacherTab('post')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold shadow-sm shadow-blue-600/20 self-start sm:self-auto"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 self-start sm:self-auto transition"
                     >
                       <FiPlus className="w-4 h-4" />
                       <span>New Homework</span>
@@ -4598,20 +4440,20 @@ export default function App() {
 
                 {/* Mobile Notification Enable Banner if not granted */}
                 {pushNotificationStatus !== 'granted' && (
-                  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="bg-white border-2 border-[#5AB0F5]/40 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                     <div className="flex items-center gap-3">
-                      <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-xs shrink-0">
-                        <FiBell className="w-5 h-5" />
+                      <div className="p-2.5 rounded-2xl bg-[#5AB0F5]/15 text-[#13254B] shrink-0">
+                        <FiBell className="w-5 h-5 text-[#FF7A30]" />
                       </div>
                       <div>
-                        <h4 className="text-sm font-bold text-slate-900">Enable Push Notifications</h4>
-                        <p className="text-xs text-slate-600">Get instant alerts and audio chimes when teachers post homework or school circulars are published.</p>
+                        <h4 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">Enable Push Notifications</h4>
+                        <p className="text-xs text-slate-600">Get instant alerts and audio chimes when parents ask questions or school circulars are published.</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={handleEnablePushNotifications}
-                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shrink-0 shadow-xs"
+                      className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-bold font-['Fredoka',sans-serif] transition flex items-center justify-center gap-2 shrink-0 shadow-sm active:scale-95"
                     >
                       <FiBellRing className="w-4 h-4" />
                       <span>Enable Notifications Now</span>
@@ -4634,23 +4476,23 @@ export default function App() {
                       return (
                         <div
                           key={hw.id}
-                          className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)] overflow-hidden"
+                          className="bg-white rounded-2xl border border-[#E0D8C8] shadow-[0_2px_10px_rgba(19,37,75,0.04)] overflow-hidden"
                         >
                           <div className="p-4 sm:p-5">
                             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] mb-2">
-                                  <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/60 font-bold">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-[#5AB0F5]/15 text-[#13254B] border border-[#5AB0F5]/30 font-bold">
                                     {hw.classSection}
                                   </span>
-                                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/60 font-bold">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-[#FF7A30]/15 text-[#FF7A30] border border-[#FF7A30]/30 font-bold">
                                     {hw.subject}
                                   </span>
-                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                                  <span className="px-2 py-0.5 rounded-full bg-[#FFF6E8] border border-[#E0D8C8] text-[#13254B] font-semibold">
                                     Due {hw.dueDate}
                                   </span>
                                 </div>
-                                <h3 className="text-[15px] sm:text-base font-bold text-slate-900 leading-snug">
+                                <h3 className="text-[15px] sm:text-base font-bold font-['Fredoka',sans-serif] text-[#13254B] leading-snug">
                                   {hw.title}
                                 </h3>
                                 <p className="text-[13px] text-slate-600 mt-1 leading-relaxed">
@@ -4661,7 +4503,7 @@ export default function App() {
                               <div className="flex items-center gap-2 shrink-0 pt-1 sm:pt-0">
                                 <button
                                   onClick={() => handleSendNudge(hw)}
-                                  className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 text-xs font-bold text-slate-700 transition"
+                                  className="px-3.5 py-2 rounded-xl border border-[#E0D8C8] bg-[#FFF6E8] hover:bg-[#EAE3D2]/50 active:scale-95 text-xs font-bold text-[#13254B] transition"
                                 >
                                   Send reminder
                                 </button>
@@ -4669,7 +4511,7 @@ export default function App() {
                                   onClick={() =>
                                     setExpandedHwMatrixId(isExpanded ? null : hw.id)
                                   }
-                                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition"
+                                  className="px-3.5 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] active:scale-95 text-white text-xs font-bold font-['Fredoka',sans-serif] shadow-sm shadow-[#FF7A30]/20 transition"
                                 >
                                   {doneCount}/{totalCount} Done
                                 </button>
@@ -4677,27 +4519,27 @@ export default function App() {
                             </div>
 
                             {/* Completion Progress Bar */}
-                            <div className="mt-3.5 pt-3 border-t border-slate-100 flex items-center gap-3">
-                              <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                            <div className="mt-3.5 pt-3 border-t border-[#EAE3D2] flex items-center gap-3">
+                              <div className="flex-1 h-2 bg-[#FFF6E8] border border-[#EAE3D2] rounded-full overflow-hidden">
                                 <div
                                   className={`h-full rounded-full transition-all duration-300 ${
-                                    pct === 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                                    pct === 100 ? 'bg-[#34B27B]' : 'bg-[#FF7A30]'
                                   }`}
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>
-                              <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                              <span className="text-[11px] font-bold text-[#13254B] shrink-0">
                                 {pct}% submitted
                               </span>
                             </div>
                           </div>
 
                           {isExpanded && (
-                            <div className="bg-slate-50/80 border-t border-slate-100 p-4 md:p-5 space-y-2.5">
-                              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                            <div className="bg-[#FFF6E8]/70 border-t border-[#EAE3D2] p-4 md:p-5 space-y-2.5">
+                              <p className="text-xs font-bold text-[#13254B]/60 uppercase tracking-wider">
                                 Student Completion & Submissions ({hw.classSection})
                               </p>
-                              <div className="bg-white rounded-xl border border-slate-200/80 divide-y divide-slate-100">
+                              <div className="bg-white rounded-xl border border-[#E0D8C8] divide-y divide-[#EAE3D2]">
                                 {classStudents.map((stu) => {
                                   const done = hw.completedByStudents.includes(stu.id);
                                   const sub = hw.submissions?.[stu.id];
@@ -4714,14 +4556,14 @@ export default function App() {
                                         <StudentAvatar student={stu} size="md" />
                                         <div>
                                           <div className="flex items-center gap-2">
-                                            <span className="font-semibold text-slate-900">
+                                            <span className="font-bold text-[#13254B]">
                                               {stu.rollNo}. {stu.name}
                                             </span>
                                             <span
-                                              className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                                              className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                                                 done
-                                                  ? 'bg-emerald-50 text-emerald-600'
-                                                  : 'bg-amber-50 text-amber-600'
+                                                  ? 'bg-[#34B27B]/15 text-[#34B27B]'
+                                                  : 'bg-[#FFC940]/25 text-[#13254B]'
                                               }`}
                                             >
                                               {done ? 'Completed' : 'Pending'}
@@ -4729,7 +4571,7 @@ export default function App() {
                                           </div>
                                           {sub && (
                                             <div className="mt-1 space-y-1">
-                                              <p className="text-xs text-blue-600 font-medium">
+                                              <p className="text-xs text-[#FF7A30] font-semibold">
                                                 Photo: {sub.photoName}{' '}
                                                 {sub.note ? `— "${sub.note}"` : ''}
                                               </p>
@@ -4737,7 +4579,7 @@ export default function App() {
                                                 <img
                                                   src={sub.photoUrl}
                                                   alt={sub.photoName}
-                                                  className="h-14 w-20 object-cover rounded-lg border border-slate-200"
+                                                  className="h-14 w-20 object-cover rounded-lg border border-[#E0D8C8]"
                                                 />
                                               )}
                                             </div>
@@ -4761,14 +4603,14 @@ export default function App() {
                                             }))
                                           }
                                           placeholder="Add remark..."
-                                          className="px-3 py-1.5 rounded-xl border border-slate-200 text-[13px] w-44"
+                                          className="px-3 py-1.5 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-[13px] text-[#13254B] w-44 outline-none transition"
                                         />
                                         <button
                                           type="button"
                                           onClick={() =>
                                             handleSaveTeacherRemark(hw.id, stu.id)
                                           }
-                                          className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+                                          className="px-3 py-1.5 rounded-xl bg-[#13254B] hover:bg-[#1E3466] text-white text-xs font-bold active:scale-95 transition"
                                         >
                                           Save
                                         </button>
@@ -4790,11 +4632,11 @@ export default function App() {
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                     <form
                       onSubmit={handlePublishHomework}
-                      className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-5 md:p-6 space-y-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
+                      className="lg:col-span-2 bg-white rounded-2xl border border-[#E0D8C8] p-5 md:p-6 space-y-4 shadow-[0_2px_10px_rgba(19,37,75,0.04)]"
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                          <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                             Class & Section
                           </label>
                           <Select
@@ -4807,7 +4649,7 @@ export default function App() {
                           />
                         </div>
                         <div>
-                          <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                          <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                             Subject
                           </label>
                           <Select
@@ -4822,7 +4664,7 @@ export default function App() {
                       </div>
 
                       <div>
-                        <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                        <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                           Assignment Title
                         </label>
                         <input
@@ -4830,12 +4672,12 @@ export default function App() {
                           value={newHwTitle}
                           onChange={(e) => setNewHwTitle(e.target.value)}
                           placeholder="e.g. Algebra Exercise 4.1"
-                          className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                          className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                        <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                           Instructions for Students & Parents
                         </label>
                         <textarea
@@ -4843,13 +4685,13 @@ export default function App() {
                           value={newHwInstructions}
                           onChange={(e) => setNewHwInstructions(e.target.value)}
                           placeholder="Enter page numbers, questions, or submission notes..."
-                          className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                          className="w-full px-3.5 py-2 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                         />
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                          <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                             Due Date
                           </label>
                           <Select
@@ -4866,7 +4708,7 @@ export default function App() {
                           />
                         </div>
                         <div>
-                          <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                          <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                             Attachment Preset
                           </label>
                           <Select
@@ -4882,30 +4724,30 @@ export default function App() {
                       </div>
 
                       <div>
-                        <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+                        <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                           Or Upload File / Blackboard Photo
                         </label>
                         <input
                           type="file"
                           accept="image/*,.pdf"
                           onChange={handleTeacherFileUpload}
-                          className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-600 hover:file:bg-blue-100"
+                          className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#FF7A30]/15 file:text-[#FF7A30] hover:file:bg-[#FF7A30]/25"
                         />
                         {newHwUploadedFile && (
-                          <p className="text-xs text-emerald-600 font-medium mt-1">
+                          <p className="text-xs text-[#34B27B] font-semibold mt-1">
                             Attached: {newHwUploadedFile.label}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#EAE3D2]">
                         <button
                           type="button"
                           onClick={handleToggleVoiceRecord}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-[13px] font-semibold ${
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-[13px] font-bold active:scale-95 transition ${
                             isRecordingVoice
-                              ? 'border-rose-300 bg-rose-50 text-rose-700'
-                              : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                              ? 'border-[#EF5D86] bg-[#EF5D86]/15 text-[#EF5D86]'
+                              : 'border-[#E0D8C8] text-[#13254B] hover:bg-[#FFF6E8]'
                           }`}
                         >
                           <FiMic className="w-3.5 h-3.5" />
@@ -4922,13 +4764,13 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleSaveAsTemplate}
-                            className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-[13px] font-semibold text-slate-700"
+                            className="px-3.5 py-2 rounded-xl border border-[#E0D8C8] hover:bg-[#FFF6E8] text-[13px] font-bold text-[#13254B] active:scale-95 transition"
                           >
                             Save template
                           </button>
                           <button
                             type="submit"
-                            className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold shadow-sm shadow-blue-600/20"
+                            className="px-5 py-2 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 active:scale-95 transition"
                           >
                             Publish Homework
                           </button>
@@ -4936,8 +4778,8 @@ export default function App() {
                       </div>
                     </form>
 
-                    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3 h-fit shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
-                      <h3 className="text-sm font-bold text-slate-900">
+                    <div className="bg-white rounded-2xl border border-[#E0D8C8] p-5 space-y-3 h-fit shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
+                      <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                         Quick Templates
                       </h3>
                       <div className="space-y-2.5">
@@ -4946,9 +4788,9 @@ export default function App() {
                             key={tpl.id}
                             type="button"
                             onClick={() => handleApplyTemplate(tpl)}
-                            className="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 transition"
+                            className="w-full text-left p-3.5 rounded-xl border border-[#E0D8C8] hover:border-[#FF7A30] hover:bg-[#FFF6E8] transition active:scale-[0.98]"
                           >
-                            <p className="text-[13px] font-semibold text-slate-900">
+                            <p className="text-[13px] font-bold text-[#13254B]">
                               {tpl.label}
                             </p>
                             <p className="text-xs text-slate-500 mt-1 line-clamp-2">
@@ -4969,13 +4811,13 @@ export default function App() {
                       return (
                         <div
                           key={hw.id}
-                          className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3 shadow-[0_1px_3px_rgba(15,23,42,0.03)]"
+                          className="bg-white rounded-2xl border border-[#E0D8C8] p-5 space-y-3 shadow-[0_2px_10px_rgba(19,37,75,0.04)]"
                         >
                           <div>
-                            <span className="text-xs font-semibold text-blue-600">
+                            <span className="text-xs font-bold text-[#FF7A30]">
                               {hw.classSection} • {hw.subject}
                             </span>
-                            <h3 className="text-base font-bold text-slate-900">
+                            <h3 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                               {hw.title}
                             </h3>
                           </div>
@@ -4985,18 +4827,18 @@ export default function App() {
                               No parent questions on this assignment yet.
                             </p>
                           ) : (
-                            <div className="space-y-2 bg-slate-50 p-3.5 rounded-xl">
+                            <div className="space-y-2 bg-[#FFF6E8] p-3.5 rounded-xl border border-[#EAE3D2]">
                               {msgs.map((m) => (
                                 <div
                                   key={m.id}
                                   className={`p-3 rounded-xl text-[13px] ${
                                     m.sender === 'teacher'
-                                      ? 'bg-blue-50 text-slate-900 ml-6 border border-blue-100'
-                                      : 'bg-white border border-slate-200 mr-6'
+                                      ? 'bg-[#13254B] text-white ml-6'
+                                      : 'bg-white border border-[#E0D8C8] text-[#13254B] mr-6'
                                   }`}
                                 >
-                                  <div className="flex justify-between text-xs text-slate-400 mb-1">
-                                    <span className="font-semibold text-slate-700">
+                                  <div className={`flex justify-between text-xs mb-1 ${m.sender === 'teacher' ? 'text-white/70' : 'text-slate-400'}`}>
+                                    <span className={`font-bold ${m.sender === 'teacher' ? 'text-white' : 'text-[#13254B]'}`}>
                                       {m.senderName}
                                     </span>
                                     <span>{m.time}</span>
@@ -5018,12 +4860,12 @@ export default function App() {
                                 }))
                               }
                               placeholder="Write a reply to parents..."
-                              className="flex-1 min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-[13px]"
+                              className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-[13px] text-[#13254B] outline-none transition"
                             />
                             <button
                               type="button"
                               onClick={() => handleSendTeacherDoubtReply(hw.id)}
-                              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold"
+                              className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] active:scale-95 transition"
                             >
                               Reply
                             </button>
@@ -5036,11 +4878,11 @@ export default function App() {
 
                 {/* TEACHER PROFILE TAB */}
                 {teacherTab === 'profile' && activeTeacher && (
-                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 space-y-4 max-w-xl shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                  <div className="bg-white rounded-2xl border border-[#E0D8C8] p-6 space-y-4 max-w-xl shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                     <div className="flex items-center gap-3.5">
                       <TeacherAvatar teacher={activeTeacher} size="lg" />
                       <div>
-                        <h2 className="text-lg font-bold text-slate-900">
+                        <h2 className="text-lg font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                           {activeTeacher.name}
                         </h2>
                         <p className="text-[13px] text-slate-500">
@@ -5048,29 +4890,29 @@ export default function App() {
                         </p>
                       </div>
                     </div>
-                    <div className="text-[13px] space-y-2 pt-3 border-t border-slate-100">
+                    <div className="text-[13px] space-y-2 pt-3 border-t border-[#EAE3D2]">
                       <p>
                         <span className="text-slate-400">Subjects: </span>
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-bold text-[#13254B]">
                           {activeTeacher.subjects.join(', ')}
                         </span>
                       </p>
                       <p>
                         <span className="text-slate-400">Assigned Classes: </span>
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-bold text-[#13254B]">
                           {activeTeacher.assignedClasses.join(', ')}
                         </span>
                       </p>
                     </div>
 
                     {/* Push Notification Setting */}
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+                    <div className="p-3.5 rounded-2xl bg-[#FFF6E8] border border-[#E0D8C8] flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                        <div className="w-9 h-9 rounded-xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center">
                           <FiBellRing className="w-4 h-4" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-slate-800">Mobile Push Notifications</p>
+                          <p className="text-xs font-bold text-[#13254B]">Mobile Push Notifications</p>
                           <p className="text-[11px] text-slate-500">
                             {pushNotificationStatus === 'granted'
                               ? 'Active on this device (FCM & Web Push)'
@@ -5081,7 +4923,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setPushModalOpen(true)}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
+                        className="px-3.5 py-1.5 rounded-xl bg-white border border-[#E0D8C8] text-xs font-bold text-[#13254B] hover:bg-[#FFF6E8] transition shadow-2xs active:scale-95"
                       >
                         {pushNotificationStatus === 'granted' ? 'Manage' : 'Enable'}
                       </button>
@@ -5089,7 +4931,7 @@ export default function App() {
 
                     <button
                       onClick={handleLogout}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-[13px] font-semibold"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#EF5D86]/40 text-[#EF5D86] hover:bg-[#EF5D86]/10 text-[13px] font-bold active:scale-95 transition"
                     >
                       <FiLogOut className="w-3.5 h-3.5" />
                       <span>Sign out of Teacher Portal</span>
@@ -5100,32 +4942,29 @@ export default function App() {
             )}
 
             {/* ========================================================= */}
-            {/* 3. PARENT PORTAL                                          */}
+            {/* 3. PARENT PORTAL (FUNDA DESIGN SYSTEM)                    */}
             {/* ========================================================= */}
             {activeRole === 'parent' && (
               <>
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                  <div className="flex items-center gap-3.5">
-                    <SchoolLogo school={activeSchool} size="lg" />
-                    <div>
-                      <p className="text-xs font-medium text-slate-400">
-                        {activeSchool.name || 'School Portal'} • {activeParentAccount?.parentName}
-                      </p>
-                      <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                        {parentBottomTab === 'notices'
-                          ? 'School Circulars'
-                          : parentBottomTab === 'progress'
-                          ? 'Weekly Progress'
-                          : parentBottomTab === 'profile'
-                          ? 'Parent Account'
-                          : 'Daily Homework'}
-                      </h1>
-                    </div>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#FF7A30] mb-0.5">
+                      Sawubona, {activeParentAccount?.parentName || 'Ayanda'}
+                    </p>
+                    <h1 className="text-2xl font-bold font-['Fredoka',sans-serif] text-[#13254B]">
+                      {parentBottomTab === 'notices'
+                        ? 'School Circulars'
+                        : parentBottomTab === 'progress'
+                        ? 'Weekly Progress'
+                        : parentBottomTab === 'profile'
+                        ? 'Parent Account'
+                        : 'Homework & Notices'}
+                    </h1>
                   </div>
 
-                  {/* Child Switcher Pills */}
+                  {/* Funda Child Switcher Pills */}
                   {parentChildren.length > 0 && (
-                    <div className="flex items-center gap-2 overflow-x-auto">
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
                       {parentChildren.map((child) => {
                         const isSelected = child.id === activeChild?.id;
                         const pendingCount = getPendingCountForChild(child);
@@ -5137,32 +4976,20 @@ export default function App() {
                               setSelectedChildId(child.id);
                               setSelectedSubject('All');
                             }}
-                            className={`flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl text-left transition border min-w-[190px] ${
+                            className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold transition border shrink-0 ${
                               isSelected
-                                ? 'bg-blue-50/90 text-blue-900 border-blue-500 shadow-xs'
-                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                ? 'bg-[#13254B] text-white border-[#13254B] shadow-md shadow-[#13254B]/20'
+                                : 'bg-white text-[#13254B] border-[#E0D8C8] hover:bg-[#FFF6E8]'
                             }`}
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <StudentAvatar student={child} size="md" />
-                              <div className="min-w-0">
-                                <div className="font-bold text-[13px] truncate">
-                                  {child.name}
-                                </div>
-                                <div className="text-xs text-slate-500 truncate">
-                                  {child.classSection} • Roll {child.rollNo}
-                                </div>
-                              </div>
-                            </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
-                                pendingCount === 0
-                                  ? 'bg-emerald-50 text-emerald-600'
-                                  : 'bg-blue-100 text-blue-700'
-                              }`}
-                            >
-                              {pendingCount === 0 ? 'Done' : `${pendingCount} left`}
+                            <span className="w-6 h-6 rounded-full bg-[#5AB0F5] text-white text-[11px] font-bold flex items-center justify-center">
+                              {child.name?.[0] || 'C'}
                             </span>
+                            <span>{child.name}</span>
+                            <span className="text-[10px] opacity-75">({child.classSection})</span>
+                            {pendingCount > 0 && (
+                              <span className="w-2 h-2 rounded-full bg-[#FF7A30]" />
+                            )}
                           </button>
                         );
                       })}
@@ -5170,22 +4997,85 @@ export default function App() {
                   )}
                 </div>
 
+                {/* "THINGS NEED YOU" ACTION BANNER CARDS (MATCHING FUNDA MOCKUP) */}
+                {parentBottomTab === 'homework' && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#13254B]/70 flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-[#FF7A30]" />
+                        <span>2 things need you</span>
+                      </p>
+                      <span className="text-[11px] font-bold text-[#FF7A30]">Action required</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {/* Action Card 1: Permission Slip */}
+                      <div className="bg-[#FFF6E8] border-2 border-[#FF7A30]/40 rounded-3xl p-4 shadow-sm flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-2xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center shrink-0">
+                            <FiFileText className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-[#13254B] truncate">Zoo excursion slip</span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FF7A30] text-white">Due Wed</span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                              {activeChild?.name || 'Lerato'} • Grade {activeChild?.classSection || '4B'}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setParentBottomTab('notices')}
+                          className="px-3.5 py-1.5 rounded-xl bg-[#13254B] hover:bg-[#1E3466] text-white text-xs font-bold font-['Fredoka',sans-serif] shrink-0 transition"
+                        >
+                          Sign
+                        </button>
+                      </div>
+
+                      {/* Action Card 2: Fee Payment */}
+                      <div className="bg-[#FFF6E8] border-2 border-[#FFC940] rounded-3xl p-4 shadow-sm flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-2xl bg-[#FFC940]/20 text-[#13254B] flex items-center justify-center shrink-0">
+                            <FiCreditCard className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-[#13254B] truncate">October term fees</span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFC940] text-[#13254B]">R2 010,00</span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 truncate mt-0.5">Due 1 Nov • 2 children</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => showToast('Redirecting to secure fees payment portal...')}
+                          className="px-3.5 py-1.5 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-bold font-['Fredoka',sans-serif] shrink-0 transition"
+                        >
+                          Pay
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Mobile Notification Enable Banner if not granted */}
                 {pushNotificationStatus !== 'granted' && (
-                  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="bg-white border-2 border-[#5AB0F5]/40 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                     <div className="flex items-center gap-3">
-                      <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-xs shrink-0">
-                        <FiBell className="w-5 h-5" />
+                      <div className="p-2.5 rounded-2xl bg-[#5AB0F5]/15 text-[#13254B] shrink-0">
+                        <FiBell className="w-5 h-5 text-[#FF7A30]" />
                       </div>
                       <div>
-                        <h4 className="text-sm font-bold text-slate-900">Enable Push Notifications</h4>
+                        <h4 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">Enable Push Notifications</h4>
                         <p className="text-xs text-slate-600">Get instant alerts and audio chimes when teachers post homework or school circulars are published.</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={handleEnablePushNotifications}
-                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shrink-0 shadow-xs"
+                      className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-bold font-['Fredoka',sans-serif] transition flex items-center justify-center gap-2 shrink-0 shadow-sm active:scale-95"
                     >
                       <FiBellRing className="w-4 h-4" />
                       <span>Enable Notifications Now</span>
@@ -5196,31 +5086,33 @@ export default function App() {
                 {parentBottomTab === 'homework' && activeChild && (
                   <div className="space-y-4">
                     {/* Status & Language Card */}
-                    <div className="bg-white rounded-2xl px-5 py-3.5 border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="bg-white rounded-2xl px-5 py-3.5 border border-[#E0D8C8] shadow-[0_2px_10px_rgba(19,37,75,0.04)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                       <div className="flex items-center gap-3 flex-1">
                         <div className="text-[13px]">
-                          <span className="font-bold text-slate-900">
+                          <span className="font-bold text-[#13254B]">
                             {completedForActiveChild} of {childClassHomework.length} completed
                           </span>
-                          <span className="text-slate-300 mx-2">•</span>
-                          <span className="font-semibold text-blue-600">
+                          <span className="text-[#E0D8C8] mx-2">•</span>
+                          <span className="font-bold text-[#FF7A30]">
                             {progressPercent}%
                           </span>
                         </div>
-                        <div className="flex-1 max-w-[160px] h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="flex-1 max-w-[160px] h-2 bg-[#FFF6E8] border border-[#EAE3D2] rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-blue-600 rounded-full transition-all duration-300"
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              progressPercent === 100 ? 'bg-[#34B27B]' : 'bg-[#FF7A30]'
+                            }`}
                             style={{ width: `${progressPercent}%` }}
                           />
                         </div>
                       </div>
 
                       {schoolSettings.autoTranslateEnabled && (
-                        <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                          <span className="text-xs text-slate-400 font-medium">
+                        <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#EAE3D2]">
+                          <span className="text-xs text-slate-400 font-semibold">
                             Language:
                           </span>
-                          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
+                          <div className="flex items-center gap-1 bg-[#FFF6E8] border border-[#EAE3D2] p-0.5 rounded-lg">
                             {[
                               { id: 'English', label: 'English' },
                               { id: 'Tamil', label: 'தமிழ்' },
@@ -5233,10 +5125,10 @@ export default function App() {
                                   setPreferredLanguage(lang.id);
                                   setTranslatedItems({});
                                 }}
-                                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                                className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${
                                   preferredLanguage === lang.id
-                                    ? 'bg-white text-blue-600 shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    ? 'bg-[#FF7A30] text-white shadow-xs'
+                                    : 'text-[#13254B]/70 hover:text-[#13254B]'
                                 }`}
                               >
                                 {lang.label}
@@ -5256,19 +5148,19 @@ export default function App() {
                           value={parentSearch}
                           onChange={(e) => setParentSearch(e.target.value)}
                           placeholder="Search by subject or topic..."
-                          className="w-full min-h-[40px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-slate-200 text-sm"
+                          className="w-full min-h-[42px] pl-10 pr-3.5 py-2 rounded-xl bg-white border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
                         />
                       </div>
 
-                      <div className="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-xl shrink-0">
+                      <div className="grid grid-cols-4 gap-1 bg-[#EAE3D2]/60 p-1 rounded-xl shrink-0">
                         {['All', 'Today', 'Upcoming', 'Completed'].map((tf) => (
                           <button
                             key={tf}
                             onClick={() => setSelectedTimeframe(tf)}
-                            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
                               selectedTimeframe === tf
-                                ? 'bg-white text-blue-600 shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
+                                ? 'bg-[#13254B] text-white shadow-xs'
+                                : 'text-[#13254B]/70 hover:text-[#13254B]'
                             }`}
                           >
                             {tf}
@@ -5283,10 +5175,10 @@ export default function App() {
                         <button
                           key={subj}
                           onClick={() => setSelectedSubject(subj)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition ${
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition active:scale-95 ${
                             selectedSubject === subj
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                              ? 'bg-[#FF7A30] text-white border-[#FF7A30] shadow-xs'
+                              : 'bg-white text-[#13254B] border-[#E0D8C8] hover:border-[#FF7A30]/50'
                           }`}
                         >
                           {subj}
@@ -5296,8 +5188,8 @@ export default function App() {
 
                     {/* Assignment Cards */}
                     {filteredHomework.length === 0 ? (
-                      <div className="bg-white rounded-2xl p-10 text-center border border-slate-200/80">
-                        <p className="text-sm font-bold text-slate-700">
+                      <div className="bg-white rounded-2xl p-10 text-center border border-[#E0D8C8]">
+                        <p className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                           No homework listed
                         </p>
                         <p className="text-[13px] text-slate-400 mt-1">
@@ -5334,28 +5226,28 @@ export default function App() {
 
                           const subjLower = (hw.subject || '').toLowerCase();
                           const subjectPillClass = subjLower.includes('math')
-                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200/60'
+                            ? 'bg-[#5AB0F5]/15 text-[#13254B] border-[#5AB0F5]/30'
                             : subjLower.includes('sci') || subjLower.includes('bio') || subjLower.includes('chem') || subjLower.includes('phy')
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
+                            ? 'bg-[#34B27B]/15 text-[#34B27B] border-[#34B27B]/30'
                             : subjLower.includes('eng')
-                            ? 'bg-blue-50 text-blue-700 border-blue-200/60'
+                            ? 'bg-[#FF7A30]/15 text-[#FF7A30] border-[#FF7A30]/30'
                             : subjLower.includes('soc') || subjLower.includes('hist') || subjLower.includes('geo')
-                            ? 'bg-amber-50 text-amber-700 border-amber-200/60'
+                            ? 'bg-[#FFC940]/25 text-[#13254B] border-[#FFC940]/40'
                             : subjLower.includes('comp') || subjLower.includes('cs')
-                            ? 'bg-violet-50 text-violet-700 border-violet-200/60'
-                            : 'bg-slate-100 text-slate-700 border-slate-200/60';
+                            ? 'bg-[#EF5D86]/15 text-[#EF5D86] border-[#EF5D86]/30'
+                            : 'bg-[#FFF6E8] text-[#13254B] border-[#E0D8C8]';
 
                           const isDueToday = (hw.dueDate || '').toLowerCase().includes('today');
                           const urgencyBorderClass = isCompleted
-                            ? 'border-l-emerald-500 bg-slate-50/70'
+                            ? 'border-l-[#34B27B] bg-white/80'
                             : isDueToday
-                            ? 'border-l-amber-500 bg-white'
-                            : 'border-l-blue-500 bg-white';
+                            ? 'border-l-[#FFC940] bg-white'
+                            : 'border-l-[#FF7A30] bg-white';
 
                           return (
                             <div
                               key={hw.id}
-                              className={`rounded-2xl border border-slate-200/80 border-l-4 ${urgencyBorderClass} p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all duration-150`}
+                              className={`rounded-2xl border border-[#E0D8C8] border-l-4 ${urgencyBorderClass} p-4 sm:p-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)] transition-all duration-150`}
                             >
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0 flex-1">
@@ -5364,12 +5256,12 @@ export default function App() {
                                       {hw.subject}
                                     </span>
                                     <span
-                                      className={`px-2 py-0.5 rounded-full font-semibold ${
+                                      className={`px-2 py-0.5 rounded-full font-bold ${
                                         isCompleted
-                                          ? 'bg-emerald-50 text-emerald-700'
+                                          ? 'bg-[#34B27B]/15 text-[#34B27B]'
                                           : isDueToday
-                                          ? 'bg-amber-50 text-amber-700'
-                                          : 'bg-slate-100 text-slate-600'
+                                          ? 'bg-[#FFC940]/25 text-[#13254B]'
+                                          : 'bg-[#FFF6E8] text-[#13254B]/70 border border-[#EAE3D2]'
                                       }`}
                                     >
                                       {isCompleted ? 'Completed' : `Due ${hw.dueDate}`}
@@ -5377,10 +5269,10 @@ export default function App() {
                                   </div>
 
                                   <h3
-                                    className={`text-[15px] sm:text-base font-bold leading-snug ${
+                                    className={`text-[15px] sm:text-base font-bold font-['Fredoka',sans-serif] leading-snug ${
                                       isCompleted
                                         ? 'line-through text-slate-400'
-                                        : 'text-slate-900'
+                                        : 'text-[#13254B]'
                                     }`}
                                   >
                                     {hw.title}
@@ -5394,10 +5286,10 @@ export default function App() {
 
                                 <button
                                   onClick={() => handleToggleComplete(hw.id)}
-                                  className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all active:scale-95 shrink-0 ${
+                                  className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold font-['Fredoka',sans-serif] transition-all active:scale-95 shrink-0 ${
                                     isCompleted
-                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                      : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm shadow-blue-600/25'
+                                      ? 'bg-[#34B27B]/15 text-[#34B27B] border border-[#34B27B]/30'
+                                      : 'bg-[#FF7A30] text-white hover:bg-[#E0641B] shadow-sm shadow-[#FF7A30]/25'
                                   }`}
                                 >
                                   {isCompleted ? (
@@ -5430,7 +5322,7 @@ export default function App() {
                                           [hw.id]: null
                                         }))
                                       }
-                                      className="text-blue-600 hover:underline font-semibold"
+                                      className="text-[#FF7A30] hover:underline font-bold"
                                     >
                                       Original
                                     </button>
@@ -5444,9 +5336,9 @@ export default function App() {
                                   {hw.voiceNoteDuration && (
                                     <button
                                       onClick={() => handleAudioReadout(hw)}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold active:scale-95 transition"
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF6E8] hover:bg-[#EAE3D2]/60 border border-[#E0D8C8] text-[#13254B] text-xs font-bold active:scale-95 transition"
                                     >
-                                      <FiMic className="w-3.5 h-3.5 text-blue-600" />
+                                      <FiMic className="w-3.5 h-3.5 text-[#FF7A30]" />
                                       <span>
                                         Voice note (
                                         {speakingId === hw.id
@@ -5462,12 +5354,12 @@ export default function App() {
                                       onClick={() =>
                                         setPreviewAttachment(hw.attachment)
                                       }
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold active:scale-95 transition"
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF6E8] hover:bg-[#EAE3D2]/60 border border-[#E0D8C8] text-[#13254B] text-xs font-bold active:scale-95 transition"
                                     >
                                       {hw.attachment.type === 'photo' ? (
-                                        <FiImage className="w-3.5 h-3.5 text-blue-600" />
+                                        <FiImage className="w-3.5 h-3.5 text-[#5AB0F5]" />
                                       ) : (
-                                        <FiFileText className="w-3.5 h-3.5 text-rose-500" />
+                                        <FiFileText className="w-3.5 h-3.5 text-[#EF5D86]" />
                                       )}
                                       <span>{hw.attachment.label}</span>
                                     </button>
@@ -5476,10 +5368,10 @@ export default function App() {
                               )}
 
                               {submission && (
-                                <div className="mt-3 p-3 rounded-xl bg-blue-50/50 border border-blue-100 text-xs text-slate-700 space-y-2">
-                                  <div className="flex items-center justify-between font-semibold">
-                                    <span className="flex items-center gap-1.5 text-blue-700">
-                                      <FiCamera className="w-3.5 h-3.5" />
+                                <div className="mt-3 p-3 rounded-xl bg-[#5AB0F5]/10 border border-[#5AB0F5]/30 text-xs text-[#13254B] space-y-2">
+                                  <div className="flex items-center justify-between font-bold">
+                                    <span className="flex items-center gap-1.5 text-[#13254B]">
+                                      <FiCamera className="w-3.5 h-3.5 text-[#5AB0F5]" />
                                       {submission.photoName}
                                     </span>
                                     <span className="text-slate-400 font-normal">
@@ -5490,21 +5382,21 @@ export default function App() {
                                     <img
                                       src={submission.photoUrl}
                                       alt={submission.photoName}
-                                      className="h-20 w-28 object-cover rounded-lg border border-slate-200"
+                                      className="h-20 w-28 object-cover rounded-lg border border-[#E0D8C8]"
                                     />
                                   )}
                                   {teacherRemark && (
-                                    <p className="text-slate-600 pt-1.5 border-t border-blue-100">
+                                    <p className="text-slate-600 pt-1.5 border-t border-[#5AB0F5]/20">
                                       Teacher note: &quot;{teacherRemark}&quot;
                                     </p>
                                   )}
                                 </div>
                               )}
 
-                              <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                              <div className="mt-3.5 pt-3 border-t border-[#EAE3D2] flex flex-wrap items-center gap-2 text-xs text-[#13254B]">
                                 <button
                                   onClick={() => handleCycleTranslation(hw.id)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 hover:text-blue-600 font-semibold transition active:scale-95"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FFF6E8] hover:bg-[#FF7A30]/15 hover:text-[#FF7A30] font-bold transition active:scale-95"
                                 >
                                   <FiGlobe className="w-3.5 h-3.5" />
                                   <span>
@@ -5518,7 +5410,7 @@ export default function App() {
 
                                 <button
                                   onClick={() => handleAudioReadout(hw)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 hover:text-blue-600 font-semibold transition active:scale-95"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FFF6E8] hover:bg-[#FF7A30]/15 hover:text-[#FF7A30] font-bold transition active:scale-95"
                                 >
                                   <FiVolume2 className="w-3.5 h-3.5" />
                                   <span>
@@ -5528,7 +5420,7 @@ export default function App() {
 
                                 <button
                                   onClick={() => setDoubtModalHwId(hw.id)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 hover:text-blue-600 font-semibold transition active:scale-95"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FFF6E8] hover:bg-[#FF7A30]/15 hover:text-[#FF7A30] font-bold transition active:scale-95"
                                 >
                                   <FiMessageSquare className="w-3.5 h-3.5" />
                                   <span>
@@ -5539,7 +5431,7 @@ export default function App() {
 
                                 <button
                                   onClick={() => handleOpenSubmissionModal(hw)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 hover:text-blue-600 font-semibold transition active:scale-95 ml-auto"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FFF6E8] hover:bg-[#FF7A30]/15 hover:text-[#FF7A30] font-bold transition active:scale-95 ml-auto"
                                 >
                                   <FiCamera className="w-3.5 h-3.5" />
                                   <span>Attach photo</span>
@@ -5555,11 +5447,11 @@ export default function App() {
 
                 {/* PARENT PROGRESS TAB */}
                 {parentBottomTab === 'progress' && activeChild && (
-                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 space-y-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                  <div className="bg-white rounded-2xl border border-[#E0D8C8] p-6 space-y-5 shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                     <div className="flex items-center gap-3.5">
                       <StudentAvatar student={activeChild} size="lg" />
                       <div>
-                        <h2 className="text-base font-bold text-slate-900">
+                        <h2 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                           {activeChild.name} • Weekly Completion Summary
                         </h2>
                         <p className="text-[13px] text-slate-500 mt-0.5">
@@ -5568,22 +5460,22 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-4">
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-                        <p className="text-xs font-medium text-slate-500">Assigned</p>
-                        <p className="text-2xl font-bold text-slate-900 mt-1">
+                    <div className="grid grid-cols-3 gap-3 sm:gap-4">
+                      <div className="p-4 rounded-2xl bg-[#FFF6E8] border border-[#E0D8C8]">
+                        <p className="text-xs font-bold text-slate-500">Assigned</p>
+                        <p className="text-2xl font-bold font-['Fredoka',sans-serif] text-[#13254B] mt-1">
                           {childClassHomework.length}
                         </p>
                       </div>
-                      <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200/80">
-                        <p className="text-xs font-medium text-emerald-700">Completed</p>
-                        <p className="text-2xl font-bold text-emerald-700 mt-1">
+                      <div className="p-4 rounded-2xl bg-[#34B27B]/15 border border-[#34B27B]/30">
+                        <p className="text-xs font-bold text-[#34B27B]">Completed</p>
+                        <p className="text-2xl font-bold font-['Fredoka',sans-serif] text-[#34B27B] mt-1">
                           {completedForActiveChild}
                         </p>
                       </div>
-                      <div className="p-4 rounded-xl bg-blue-50 border border-blue-200/80">
-                        <p className="text-xs font-medium text-blue-700">Rate</p>
-                        <p className="text-2xl font-bold text-blue-700 mt-1">
+                      <div className="p-4 rounded-2xl bg-[#FF7A30]/15 border border-[#FF7A30]/30">
+                        <p className="text-xs font-bold text-[#FF7A30]">Rate</p>
+                        <p className="text-2xl font-bold font-['Fredoka',sans-serif] text-[#FF7A30] mt-1">
                           {progressPercent}%
                         </p>
                       </div>
@@ -5593,7 +5485,7 @@ export default function App() {
 
                 {/* PARENT CIRCULARS TAB */}
                 {parentBottomTab === 'notices' && (
-                  <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                  <div className="space-y-3">
                     {notices
                       .filter(
                         (nt) =>
@@ -5605,25 +5497,36 @@ export default function App() {
                       .map((nt) => {
                         const acked = nt.acknowledgedBy.includes(activeParentMobile);
                         return (
-                          <div key={nt.id} className="p-5 space-y-2">
-                          <h3 className="text-base font-bold text-slate-900">
-                            {nt.title}
-                          </h3>
-                          <p className="text-[13px] text-slate-600 leading-relaxed">
-                            {nt.body}
-                          </p>
-                          <div className="pt-1">
-                            <button
-                              onClick={() => handleAcknowledgeNotice(nt.id)}
-                              disabled={acked}
-                              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold ${
-                                acked
-                                  ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
-                                  : 'bg-blue-600 text-white hover:bg-blue-700'
-                              }`}
-                            >
-                              {acked ? 'Acknowledged' : 'Acknowledge Circular'}
-                            </button>
+                          <div
+                            key={nt.id}
+                            className={`bg-white rounded-2xl border border-[#E0D8C8] border-l-4 ${
+                              acked ? 'border-l-[#34B27B]' : 'border-l-[#FF7A30]'
+                            } p-5 space-y-2.5 shadow-[0_2px_10px_rgba(19,37,75,0.04)]`}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#FF7A30]/15 text-[#FF7A30] font-bold">
+                                {nt.category || 'Circular'} • {nt.audience || 'All Classes'}
+                              </span>
+                              <span className="text-slate-400 font-medium">{nt.date}</span>
+                            </div>
+                            <h3 className="text-base font-bold font-['Fredoka',sans-serif] text-[#13254B]">
+                              {nt.title}
+                            </h3>
+                            <p className="text-[13px] text-slate-600 leading-relaxed">
+                              {nt.body}
+                            </p>
+                            <div className="pt-1">
+                              <button
+                                onClick={() => handleAcknowledgeNotice(nt.id)}
+                                disabled={acked}
+                                className={`px-4 py-2 rounded-xl text-xs font-bold font-['Fredoka',sans-serif] transition active:scale-95 ${
+                                  acked
+                                    ? 'bg-[#34B27B]/15 text-[#34B27B] border border-[#34B27B]/30'
+                                    : 'bg-[#FF7A30] text-white hover:bg-[#E0641B] shadow-sm shadow-[#FF7A30]/20'
+                                }`}
+                              >
+                                {acked ? '✓ Acknowledged' : 'Acknowledge Circular'}
+                              </button>
                             </div>
                           </div>
                         );
@@ -5633,9 +5536,9 @@ export default function App() {
 
                 {/* PARENT ACCOUNT TAB */}
                 {parentBottomTab === 'profile' && (
-                  <div className="bg-white rounded-2xl border border-slate-200/80 p-6 space-y-4 max-w-xl shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                  <div className="bg-white rounded-2xl border border-[#E0D8C8] p-6 space-y-4 max-w-xl shadow-[0_2px_10px_rgba(19,37,75,0.04)]">
                     <div>
-                      <h2 className="text-lg font-bold text-slate-900">
+                      <h2 className="text-lg font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                         {activeParentAccount.parentName}
                       </h2>
                       <p className="text-[13px] text-slate-500">
@@ -5644,20 +5547,20 @@ export default function App() {
                       </p>
                     </div>
 
-                    <div className="space-y-2 pt-3 border-t border-slate-100">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="space-y-2 pt-3 border-t border-[#EAE3D2]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                         Linked Children
                       </p>
                       {parentChildren.map((ch) => (
                         <div
                           key={ch.id}
-                          className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-[13px]"
+                          className="p-3.5 rounded-2xl bg-[#FFF6E8] border border-[#E0D8C8] flex items-center justify-between text-[13px]"
                         >
                           <div className="flex items-center gap-3">
                             <StudentAvatar student={ch} size="md" />
-                            <span className="font-bold text-slate-900">{ch.name}</span>
+                            <span className="font-bold text-[#13254B]">{ch.name}</span>
                           </div>
-                          <span className="text-slate-500 font-medium">
+                          <span className="text-[#13254B]/70 font-semibold">
                             {ch.classSection} • Roll #{ch.rollNo}
                           </span>
                         </div>
@@ -5665,13 +5568,13 @@ export default function App() {
                     </div>
 
                     {/* Push Notification Setting */}
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+                    <div className="p-3.5 rounded-2xl bg-[#FFF6E8] border border-[#E0D8C8] flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                        <div className="w-9 h-9 rounded-xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center">
                           <FiBellRing className="w-4 h-4" />
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-slate-800">Mobile Push Notifications</p>
+                          <p className="text-xs font-bold text-[#13254B]">Mobile Push Notifications</p>
                           <p className="text-[11px] text-slate-500">
                             {pushNotificationStatus === 'granted'
                               ? 'Active on this device (FCM & Web Push)'
@@ -5682,7 +5585,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setPushModalOpen(true)}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
+                        className="px-3.5 py-1.5 rounded-xl bg-white border border-[#E0D8C8] text-xs font-bold text-[#13254B] hover:bg-[#FFF6E8] transition shadow-2xs active:scale-95"
                       >
                         {pushNotificationStatus === 'granted' ? 'Manage' : 'Enable'}
                       </button>
@@ -5690,7 +5593,7 @@ export default function App() {
 
                     <button
                       onClick={handleLogout}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-[13px] font-semibold"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#EF5D86]/40 text-[#EF5D86] hover:bg-[#EF5D86]/10 text-[13px] font-bold active:scale-95 transition"
                     >
                       <FiLogOut className="w-3.5 h-3.5" />
                       <span>Sign out of Parent Portal</span>
@@ -5703,17 +5606,17 @@ export default function App() {
         </div>
 
         {/* ========================================================= */}
-        {/* MOBILE BOTTOM NAVIGATION BAR                              */}
+        {/* MOBILE BOTTOM NAVIGATION BAR (FUNDA DESIGN SYSTEM)       */}
         {/* ========================================================= */}
         <nav
-          className={`md:hidden bg-white/97 backdrop-blur-xl border-t border-slate-200/80 shrink-0 z-30 native-chrome grid pb-safe ${
+          className={`md:hidden bg-[#13254B] text-white border-t border-[#1E3466] shrink-0 z-30 native-chrome grid pb-safe ${
             activeRole === 'admin' ? 'grid-cols-5' : activeRole === 'superadmin' ? 'grid-cols-3' : 'grid-cols-4'
           }`}
           style={{minHeight: 68}}
         >
           {(activeRole === 'admin'
             ? [
-                { id: 'overview', label: 'Dashboard', icon: <FiDashboard className="w-5 h-5" /> },
+                { id: 'overview', label: 'Feed', icon: <FiDashboard className="w-5 h-5" /> },
                 { id: 'classes', label: 'Classes', badge: schoolClasses.length, icon: <FiLayers className="w-5 h-5" /> },
                 { id: 'teachers', label: 'Faculty', badge: schoolTeachers.length, icon: <FiAward className="w-5 h-5" /> },
                 { id: 'students', label: 'Students', badge: schoolStudents.length, icon: <FiUsers className="w-5 h-5" /> },
@@ -5727,16 +5630,16 @@ export default function App() {
               ]
             : activeRole === 'teacher'
             ? [
-                { id: 'tracker', label: 'Tracker', badge: teacherHomeworkList.length, icon: <FiDashboard className="w-5 h-5" /> },
-                { id: 'post', label: 'Post HW', isAction: true, icon: <FiPlus className="w-5 h-5" /> },
-                { id: 'doubts', label: 'Doubts', badge: totalPendingDoubtsCount || null, icon: <FiMessageSquare className="w-5 h-5" /> },
+                { id: 'tracker', label: 'Feed', badge: teacherHomeworkList.length, icon: <FiDashboard className="w-5 h-5" /> },
+                { id: 'post', label: 'Post', isAction: true, icon: <FiPlus className="w-5 h-5" /> },
+                { id: 'doubts', label: 'Messages', badge: totalPendingDoubtsCount || null, icon: <FiMessageSquare className="w-5 h-5" /> },
                 { id: 'profile', label: 'Profile', icon: <FiUser className="w-5 h-5" /> }
               ]
             : [
-                { id: 'homework', label: 'Tasks', icon: <FiDashboard className="w-5 h-5" /> },
+                { id: 'homework', label: 'Feed', icon: <FiDashboard className="w-5 h-5" /> },
                 { id: 'progress', label: 'Progress', icon: <FiBarChart2 className="w-5 h-5" /> },
-                { id: 'notices', label: 'Circulars', badge: schoolNotices.length, icon: <FiMegaphone className="w-5 h-5" /> },
-                { id: 'profile', label: 'Account', icon: <FiUser className="w-5 h-5" /> }
+                { id: 'notices', label: 'Notices', badge: schoolNotices.length, icon: <FiMegaphone className="w-5 h-5" /> },
+                { id: 'profile', label: 'Family', icon: <FiUser className="w-5 h-5" /> }
               ]
           ).map((item) => {
             const isActive = currentNavId === item.id;
@@ -5749,10 +5652,10 @@ export default function App() {
                   onClick={() => handleSidebarSelect(item.id)}
                   className="pt-2 pb-1 px-1 flex flex-col items-center justify-center gap-1 touch-press relative"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-blue-600 active:bg-blue-700 text-white flex items-center justify-center shadow-lg shadow-blue-600/35 -mt-5">
+                  <div className="w-11 h-11 rounded-2xl bg-[#FF7A30] active:bg-[#E0641B] text-white flex items-center justify-center shadow-lg shadow-[#FF7A30]/35 -mt-5">
                     {item.icon}
                   </div>
-                  <span className="text-[10px] font-bold text-blue-600 leading-none mt-0.5">
+                  <span className="text-[10px] font-bold text-[#FF7A30] leading-none mt-0.5 font-['Fredoka',sans-serif]">
                     {item.label}
                   </span>
                 </button>
@@ -5765,25 +5668,25 @@ export default function App() {
                 type="button"
                 onClick={() => handleSidebarSelect(item.id)}
                 className={`pt-2 pb-1 px-1 flex flex-col items-center justify-center gap-1 transition-all duration-150 active:scale-95 relative ${
-                  isActive ? 'text-blue-600' : 'text-slate-400 hover:text-slate-700'
+                  isActive ? 'text-[#FF7A30]' : 'text-white/60 hover:text-white'
                 }`}
               >
                 {/* Active pill indicator at top */}
                 {isActive && (
-                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[3px] rounded-full bg-blue-600" />
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[3px] rounded-full bg-[#FF7A30]" />
                 )}
                 <div
-                  className={`p-2 rounded-2xl transition-all duration-200 ${
-                    isActive ? 'bg-blue-50 text-blue-600' : 'text-slate-400'
+                  className={`p-1.5 rounded-2xl transition-all duration-200 ${
+                    isActive ? 'bg-[#FF7A30]/20 text-[#FF7A30]' : 'text-white/70'
                   }`}
                 >
                   {item.icon}
                 </div>
-                <span className="text-[10px] font-bold truncate max-w-[64px] text-center leading-none">
+                <span className="text-[10px] font-bold truncate max-w-[64px] text-center leading-none font-['Fredoka',sans-serif]">
                   {item.label}
                 </span>
                 {item.badge !== undefined && item.badge !== null && item.badge > 0 && (
-                  <span className="absolute top-2 right-2 px-1 min-w-[16px] h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
+                  <span className="absolute top-2 right-2 px-1 min-w-[16px] h-4 rounded-full bg-[#FF7A30] text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
                     {item.badge}
                   </span>
                 )}
@@ -5798,23 +5701,23 @@ export default function App() {
       {/* ==================================================================== */}
       {/* PUSH NOTIFICATIONS & ALERTS CENTER MODAL */}
       {pushModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150">
-          <div className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-2xl border border-slate-200 p-5 pb-safe space-y-4 max-h-[90dvh] overflow-y-auto shadow-2xl">
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 z-50 bg-[#13254B]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-3xl border border-[#E0D8C8] p-5 pb-safe space-y-4 max-h-[90dvh] overflow-y-auto shadow-2xl">
+            <div className="w-10 h-1 bg-[#E0D8C8] rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-[#EAE3D2] pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center">
                   <FiBellRing className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Push Notification Center</h3>
+                  <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">Push Notification Center</h3>
                   <p className="text-[11px] text-slate-500">Firebase Cloud Messaging & Web Push</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setPushModalOpen(false)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition"
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-[#13254B] hover:bg-[#FFF6E8] flex items-center justify-center transition"
                 aria-label="Close"
               >
                 <FiX className="w-5 h-5" />
@@ -5822,26 +5725,26 @@ export default function App() {
             </div>
 
             {/* Firebase Project Info Card */}
-            <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 space-y-1.5">
+            <div className="p-3.5 rounded-2xl border border-[#E0D8C8] bg-[#FFF6E8] space-y-1.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-bold text-slate-800">Firebase Cloud Messaging</span>
+                  <span className="w-2 h-2 rounded-full bg-[#34B27B] animate-pulse" />
+                  <span className="text-xs font-bold text-[#13254B]">Firebase Cloud Messaging</span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#5AB0F5]/20 text-[#13254B]">
                   Project: homework2376
                 </span>
               </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200/50">
+              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-[#EAE3D2]">
                 <span>Sender ID: 338061880180</span>
-                <span className="text-emerald-700 font-medium">Service Worker Active</span>
+                <span className="text-[#34B27B] font-bold">Service Worker Active</span>
               </div>
             </div>
 
             {/* Current Device Status */}
-            <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white flex items-center justify-between">
+            <div className="p-3.5 rounded-2xl border border-[#E0D8C8] bg-white flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold text-slate-800">Device Push Permission</p>
+                <p className="text-xs font-bold text-[#13254B]">Device Push Permission</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   {pushNotificationStatus === 'granted'
                     ? 'Subscribed to real-time school push updates'
@@ -5853,10 +5756,10 @@ export default function App() {
               <span
                 className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
                   pushNotificationStatus === 'granted'
-                    ? 'bg-emerald-100 text-emerald-700'
+                    ? 'bg-[#34B27B]/15 text-[#34B27B]'
                     : pushNotificationStatus === 'denied'
-                    ? 'bg-rose-100 text-rose-700'
-                    : 'bg-amber-100 text-amber-700'
+                    ? 'bg-[#EF5D86]/15 text-[#EF5D86]'
+                    : 'bg-[#FFC940]/25 text-[#13254B]'
                 }`}
               >
                 {pushNotificationStatus === 'granted'
@@ -5869,10 +5772,10 @@ export default function App() {
 
             {/* FCM Token Display & Copy */}
             {activeFcmToken ? (
-              <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-2">
+              <div className="p-3.5 rounded-2xl border border-[#34B27B]/30 bg-[#34B27B]/10 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                    <FiCheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                  <span className="text-xs font-bold text-[#13254B] flex items-center gap-1.5">
+                    <FiCheckCircle className="w-3.5 h-3.5 text-[#34B27B]" />
                     Device FCM Push Token
                   </span>
                   <button
@@ -5885,7 +5788,7 @@ export default function App() {
                         showToast('FCM Token copied to clipboard!');
                       }
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition shadow-2xs"
+                    className="px-2.5 py-1 rounded-lg bg-[#34B27B] hover:bg-[#2A9868] text-white text-[11px] font-bold flex items-center gap-1 transition shadow-2xs"
                   >
                     {tokenCopied ? (
                       <>
@@ -5898,20 +5801,20 @@ export default function App() {
                     )}
                   </button>
                 </div>
-                <div className="p-2 rounded-lg bg-white border border-emerald-200/60 font-mono text-[10px] text-slate-600 break-all select-all max-h-16 overflow-y-auto">
+                <div className="p-2 rounded-lg bg-white border border-[#34B27B]/30 font-mono text-[10px] text-slate-600 break-all select-all max-h-16 overflow-y-auto">
                   {activeFcmToken}
                 </div>
-                <p className="text-[10px] text-emerald-700">
+                <p className="text-[10px] text-[#13254B]/70">
                   Use this token in Firebase Console or your server to send targeted push messages to this device.
                 </p>
               </div>
             ) : pushNotificationStatus === 'granted' ? (
-              <div className="p-3 rounded-xl border border-blue-100 bg-blue-50/50 text-[11px] text-slate-600 space-y-1">
-                <p className="font-semibold text-slate-700 flex items-center gap-1.5">
-                  <FiCheckCircle className="w-3.5 h-3.5 text-blue-600" /> In-App &amp; System Notifications Active
+              <div className="p-3 rounded-2xl border border-[#5AB0F5]/30 bg-[#5AB0F5]/10 text-[11px] text-slate-600 space-y-1">
+                <p className="font-bold text-[#13254B] flex items-center gap-1.5">
+                  <FiCheckCircle className="w-3.5 h-3.5 text-[#5AB0F5]" /> In-App &amp; System Notifications Active
                 </p>
                 <p className="text-[10.5px] text-slate-500 leading-relaxed">
-                  Audio chimes, vibrations, and system notifications are working. To generate an external server FCM token for web, generate a Web Push Certificate (VAPID key) in Firebase Console under <span className="font-medium text-slate-700">Project Settings &gt; Cloud Messaging</span>.
+                  Audio chimes, vibrations, and system notifications are working. To generate an external server FCM token for web, generate a Web Push Certificate (VAPID key) in Firebase Console under <span className="font-medium text-[#13254B]">Project Settings &gt; Cloud Messaging</span>.
                 </p>
               </div>
             ) : null}
@@ -5922,7 +5825,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleEnablePushNotifications}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold shadow-xs transition flex items-center justify-center gap-2"
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 transition flex items-center justify-center gap-2 active:scale-95"
                 >
                   <FiBell className="w-4 h-4" />
                   <span>Enable Push Notifications on This Device</span>
@@ -5931,9 +5834,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleSendTestPushNotification}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:bg-black text-white text-xs font-bold shadow-xs transition flex items-center justify-center gap-2"
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#13254B] hover:bg-[#1E3466] text-white text-xs font-bold font-['Fredoka',sans-serif] shadow-xs transition flex items-center justify-center gap-2 active:scale-95"
                 >
-                  <FiBellRing className="w-4 h-4 text-emerald-400" />
+                  <FiBellRing className="w-4 h-4 text-[#34B27B]" />
                   <span>Send Test Push Notification Now</span>
                 </button>
               )}
@@ -5943,8 +5846,8 @@ export default function App() {
             </div>
 
             {/* Recent Notifications Feed */}
-            <div className="space-y-2 pt-2 border-t border-slate-100">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+            <div className="space-y-2 pt-2 border-t border-[#EAE3D2]">
+              <h4 className="text-xs font-bold text-[#13254B] uppercase tracking-wider">
                 Recent Alerts & Notifications
               </h4>
               {recentNotifications.length === 0 ? (
@@ -5956,9 +5859,9 @@ export default function App() {
                   {recentNotifications.map((n, idx) => (
                     <div
                       key={n.id ? `${n.id}_${idx}` : `notif_${idx}`}
-                      className="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1 shadow-2xs hover:border-blue-200 transition"
+                      className="p-3 rounded-xl bg-[#FFF6E8]/70 border border-[#E0D8C8] text-xs space-y-1 hover:border-[#FF7A30]/50 transition"
                     >
-                      <div className="flex items-center justify-between font-bold text-slate-800">
+                      <div className="flex items-center justify-between font-bold text-[#13254B]">
                         <span className="truncate pr-2">{n.title}</span>
                         <span className="text-[10px] text-slate-400 shrink-0 font-normal">{n.time}</span>
                       </div>
@@ -5973,16 +5876,16 @@ export default function App() {
       )}
 
       {doubtModalHwId && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-2xl border border-slate-200 p-5 pb-safe space-y-3 shadow-xl">
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 bg-[#13254B]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-3xl border border-[#E0D8C8] p-5 pb-safe space-y-3 shadow-xl">
+            <div className="w-10 h-1 bg-[#E0D8C8] rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-[#EAE3D2] pb-3">
+              <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                 Ask Subject Teacher
               </h3>
               <button
                 onClick={() => setDoubtModalHwId(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1 text-slate-400 hover:text-[#13254B]"
               >
                 <FiX className="w-4 h-4" />
               </button>
@@ -5999,12 +5902,12 @@ export default function App() {
                     key={m.id}
                     className={`p-3 rounded-xl text-[13px] ${
                       m.sender === 'parent'
-                        ? 'bg-blue-50 text-slate-900 ml-6 border border-blue-100'
-                        : 'bg-slate-100 text-slate-800 mr-6'
+                        ? 'bg-[#13254B] text-white ml-6'
+                        : 'bg-[#FFF6E8] border border-[#E0D8C8] text-[#13254B] mr-6'
                     }`}
                   >
-                    <div className="flex justify-between text-xs text-slate-400 mb-0.5">
-                      <span className="font-semibold text-slate-700">
+                    <div className={`flex justify-between text-xs mb-0.5 ${m.sender === 'parent' ? 'text-white/70' : 'text-slate-400'}`}>
+                      <span className={`font-bold ${m.sender === 'parent' ? 'text-white' : 'text-[#13254B]'}`}>
                         {m.senderName}
                       </span>
                       <span>{m.time}</span>
@@ -6021,11 +5924,11 @@ export default function App() {
                 value={doubtDraft}
                 onChange={(e) => setDoubtDraft(e.target.value)}
                 placeholder="Type your question..."
-                className="flex-1 min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] active:scale-95 transition"
               >
                 Send
               </button>
@@ -6035,34 +5938,34 @@ export default function App() {
       )}
 
       {submissionModalHw && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="fixed inset-0 z-50 bg-[#13254B]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleConfirmSubmission}
-            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-2xl border border-slate-200 p-5 pb-safe space-y-3.5 shadow-xl"
+            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-3xl border border-[#E0D8C8] p-5 pb-safe space-y-3.5 shadow-xl"
           >
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+            <div className="w-10 h-1 bg-[#E0D8C8] rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-[#EAE3D2] pb-3">
+              <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                 Attach Completed Homework Photo
               </h3>
               <button
                 type="button"
                 onClick={() => setSubmissionModalHw(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1 text-slate-400 hover:text-[#13254B]"
               >
                 <FiX className="w-4 h-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                 Upload Notebook Photo
               </label>
               <input
                 type="file"
                 accept="image/*"
                 onChange={handleSubmissionFileChange}
-                className="w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-600 hover:file:bg-blue-100"
+                className="w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#FF7A30]/15 file:text-[#FF7A30] hover:file:bg-[#FF7A30]/25"
               />
             </div>
 
@@ -6070,24 +5973,24 @@ export default function App() {
               <img
                 src={submissionPhotoUrl}
                 alt={submissionPhotoName}
-                className="h-28 w-full object-cover rounded-xl border border-slate-200"
+                className="h-28 w-full object-cover rounded-xl border border-[#E0D8C8]"
               />
             )}
 
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                 File Label
               </label>
               <input
                 type="text"
                 value={submissionPhotoName}
                 onChange={(e) => setSubmissionPhotoName(e.target.value)}
-                className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
               />
             </div>
 
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1">
+              <label className="block text-[13px] font-bold text-[#13254B] mb-1">
                 Optional Note for Teacher
               </label>
               <input
@@ -6095,7 +5998,7 @@ export default function App() {
                 value={submissionNote}
                 onChange={(e) => setSubmissionNote(e.target.value)}
                 placeholder="e.g. Completed all steps neatly"
-                className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] focus:border-[#FF7A30] text-sm text-[#13254B] outline-none transition"
               />
             </div>
 
@@ -6103,13 +6006,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSubmissionModalHw(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl border border-[#E0D8C8] text-[#13254B] text-[13px] font-bold hover:bg-[#FFF6E8] transition"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-[13px] font-bold font-['Fredoka',sans-serif] active:scale-95 transition"
               >
                 Save & Mark Done
               </button>
@@ -6119,17 +6022,17 @@ export default function App() {
       )}
 
       {previewAttachment && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-2xl border border-slate-200 p-5 pb-safe space-y-3.5 shadow-xl">
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 bg-[#13254B]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-3xl border border-[#E0D8C8] p-5 pb-safe space-y-3.5 shadow-xl">
+            <div className="w-10 h-1 bg-[#E0D8C8] rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-[#EAE3D2] pb-3">
+              <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                 {previewAttachment.label}
               </h3>
               <button
                 type="button"
                 onClick={() => setPreviewAttachment(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1 text-slate-400 hover:text-[#13254B]"
               >
                 <FiX className="w-4 h-4" />
               </button>
@@ -6139,16 +6042,16 @@ export default function App() {
               <img
                 src={previewAttachment.dataUrl}
                 alt={previewAttachment.label}
-                className="max-h-72 w-full object-contain rounded-xl border border-slate-200 bg-slate-50"
+                className="max-h-72 w-full object-contain rounded-xl border border-[#E0D8C8] bg-[#FFF6E8]"
               />
             ) : (
-              <div className="p-6 rounded-xl bg-slate-50 border border-slate-200/80 text-center space-y-2">
+              <div className="p-6 rounded-2xl bg-[#FFF6E8] border border-[#E0D8C8] text-center space-y-2">
                 {previewAttachment.type === 'photo' ? (
-                  <FiImage className="w-8 h-8 text-blue-600 mx-auto" />
+                  <FiImage className="w-8 h-8 text-[#5AB0F5] mx-auto" />
                 ) : (
                   <FiFileText className="w-8 h-8 text-rose-500 mx-auto" />
                 )}
-                <p className="text-[13px] font-semibold text-slate-900">
+                <p className="text-[13px] font-semibold text-[#13254B]">
                   {previewAttachment.label}
                 </p>
                 <p className="text-xs text-slate-500">
@@ -6160,7 +6063,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setPreviewAttachment(null)}
-              className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-[13px] font-semibold"
+              className="w-full py-2.5 rounded-xl bg-[#13254B] hover:bg-[#1E3466] text-white font-['Fredoka',sans-serif] text-[13px] font-semibold"
             >
               Close Preview
             </button>
@@ -6170,14 +6073,14 @@ export default function App() {
 
       {/* ADMIN: SCHOOL / MULTI-CAMPUS MODAL */}
       {schoolModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="fixed inset-0 z-50 bg-[#13254B]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSaveSchool}
-            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-2xl border border-slate-200 p-5 pb-safe space-y-3.5 max-h-[90dvh] overflow-y-auto shadow-xl"
+            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-3xl border border-[#E0D8C8] p-5 pb-safe space-y-3.5 max-h-[90dvh] overflow-y-auto shadow-xl"
           >
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+            <div className="w-10 h-1 bg-[#E0D8C8] rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-[#EAE3D2] pb-3">
+              <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                 {editingSchoolId ? 'Edit School & Admin Account' : 'Onboard New School'}
               </h3>
               <button
@@ -6190,7 +6093,7 @@ export default function App() {
             </div>
 
             {/* School Crest & Logo */}
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+            <div className="p-3.5 rounded-xl bg-[#FFF6E8] border border-[#E0D8C8] space-y-3">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                   School Crest / Official Logo
@@ -6217,7 +6120,7 @@ export default function App() {
                 />
 
                 <div className="flex-1 space-y-1.5 min-w-0">
-                  <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition">
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-semibold shadow-xs transition">
                     <FiUpload className="w-3.5 h-3.5" />
                     <span>Upload Custom Logo</span>
                     <input
@@ -6234,7 +6137,7 @@ export default function App() {
               </div>
 
               {/* Preset Academic Emblems */}
-              <div className="pt-2 border-t border-slate-200/60">
+              <div className="pt-2 border-t border-[#E0D8C8]/60">
                 <p className="text-[11px] font-semibold text-slate-600 mb-1.5">Preset Academic Emblems:</p>
                 <div className="grid grid-cols-4 gap-2">
                   {PRESET_SCHOOL_LOGOS.map((preset) => {
@@ -6246,8 +6149,8 @@ export default function App() {
                         onClick={() => setSchoolFormLogoUrl(preset.url)}
                         className={`p-1.5 rounded-xl border flex flex-col items-center gap-1 transition ${
                           isSelected
-                            ? 'border-blue-600 bg-blue-50/80 ring-2 ring-blue-500/20'
-                            : 'border-slate-200 hover:border-slate-300 bg-white'
+                            ? 'border-[#FF7A30] bg-[#FF7A30]/10 ring-2 ring-[#FF7A30]/20'
+                            : 'border-[#E0D8C8] hover:border-slate-300 bg-white'
                         }`}
                         title={preset.name}
                       >
@@ -6271,7 +6174,7 @@ export default function App() {
                 value={schoolFormName}
                 onChange={(e) => setSchoolFormName(e.target.value)}
                 placeholder="e.g. Sri Sankara Public School"
-                className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
               />
             </div>
 
@@ -6285,7 +6188,7 @@ export default function App() {
                   value={schoolFormShortName}
                   onChange={(e) => setSchoolFormShortName(e.target.value)}
                   placeholder="e.g. Sri Sankara"
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
               <div>
@@ -6297,7 +6200,7 @@ export default function App() {
                   value={schoolFormCity}
                   onChange={(e) => setSchoolFormCity(e.target.value)}
                   placeholder="e.g. Chennai"
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
             </div>
@@ -6312,7 +6215,7 @@ export default function App() {
                   value={schoolFormCode}
                   onChange={(e) => setSchoolFormCode(e.target.value)}
                   placeholder="e.g. SS-CHN-03"
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm font-mono"
                 />
               </div>
               <div>
@@ -6342,7 +6245,7 @@ export default function App() {
                   value={schoolFormPrincipal}
                   onChange={(e) => setSchoolFormPrincipal(e.target.value)}
                   placeholder="e.g. Dr. R. Subramanian"
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
               <div>
@@ -6354,13 +6257,13 @@ export default function App() {
                   value={schoolFormPhone}
                   onChange={(e) => setSchoolFormPhone(e.target.value)}
                   placeholder="044-2455 6677"
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
             </div>
 
             <div className="pt-2 border-t border-slate-100">
-              <p className="text-xs font-bold text-blue-600 mb-2">
+              <p className="text-xs font-bold text-[#FF7A30] mb-2">
                 School Admin Login Credentials
               </p>
               <div className="grid grid-cols-2 gap-3">
@@ -6373,7 +6276,7 @@ export default function App() {
                     value={schoolFormAdminUser}
                     onChange={(e) => setSchoolFormAdminUser(e.target.value)}
                     placeholder="e.g. admin.sankara"
-                    className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+                    className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm font-mono"
                   />
                 </div>
                 <div>
@@ -6385,7 +6288,7 @@ export default function App() {
                     value={schoolFormAdminPass}
                     onChange={(e) => setSchoolFormAdminPass(e.target.value)}
                     placeholder="admin123"
-                    className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono"
+                    className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm font-mono"
                   />
                 </div>
               </div>
@@ -6395,13 +6298,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSchoolModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl border border-[#E0D8C8] text-[13px] font-semibold"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white font-['Fredoka',sans-serif] text-[13px] font-semibold"
               >
                 {editingSchoolId ? 'Save School' : 'Onboard School'}
               </button>
@@ -6412,14 +6315,14 @@ export default function App() {
 
       {/* ADMIN: CLASS MODAL */}
       {classModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="fixed inset-0 z-50 bg-[#13254B]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSaveClass}
-            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-2xl border border-slate-200 p-5 pb-safe space-y-3.5 shadow-xl"
+            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-3xl border border-[#E0D8C8] p-5 pb-safe space-y-3.5 shadow-xl"
           >
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+            <div className="w-10 h-1 bg-[#E0D8C8] rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-[#EAE3D2] pb-3">
+              <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                 {editingClassId ? 'Edit Class' : 'Create New Class'}
               </h3>
               <button
@@ -6440,7 +6343,7 @@ export default function App() {
                   type="text"
                   value={classFormGrade}
                   onChange={(e) => setClassFormGrade(e.target.value)}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
               <div>
@@ -6451,7 +6354,7 @@ export default function App() {
                   type="text"
                   value={classFormSection}
                   onChange={(e) => setClassFormSection(e.target.value)}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
             </div>
@@ -6464,7 +6367,7 @@ export default function App() {
                 type="text"
                 value={classFormRoom}
                 onChange={(e) => setClassFormRoom(e.target.value)}
-                className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
               />
             </div>
 
@@ -6483,13 +6386,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setClassModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl border border-[#E0D8C8] text-[13px] font-semibold"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white font-['Fredoka',sans-serif] text-[13px] font-semibold"
               >
                 Save Class
               </button>
@@ -6500,14 +6403,14 @@ export default function App() {
 
       {/* ADMIN: TEACHER MODAL */}
       {teacherModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="fixed inset-0 z-50 bg-[#13254B]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSaveTeacher}
-            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-2xl border border-slate-200 p-5 pb-safe space-y-3.5 max-h-[90dvh] overflow-y-auto shadow-xl"
+            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-3xl border border-[#E0D8C8] p-5 pb-safe space-y-3.5 max-h-[90dvh] overflow-y-auto shadow-xl"
           >
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+            <div className="w-10 h-1 bg-[#E0D8C8] rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-[#EAE3D2] pb-3">
+              <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                 {editingTeacherId ? 'Edit Teacher' : 'Add Teacher'}
               </h3>
               <button
@@ -6519,7 +6422,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#FFF6E8] border border-[#E0D8C8]">
               <TeacherAvatar
                 teacher={{
                   id: editingTeacherId || teacherFormName || 'new_tch',
@@ -6536,7 +6439,7 @@ export default function App() {
                   type="file"
                   accept="image/*"
                   onChange={handleTeacherPhotoUpload}
-                  className="w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-600 hover:file:bg-blue-100"
+                  className="w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#FFF6E8] file:text-[#FF7A30] hover:file:bg-blue-100"
                 />
               </div>
               {teacherFormPhotoUrl && (
@@ -6559,7 +6462,7 @@ export default function App() {
                 value={teacherFormName}
                 onChange={(e) => setTeacherFormName(e.target.value)}
                 placeholder="e.g. Mrs. Kavitha Raman"
-                className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
               />
             </div>
 
@@ -6573,7 +6476,7 @@ export default function App() {
                   value={teacherFormUsername}
                   onChange={(e) => setTeacherFormUsername(e.target.value)}
                   placeholder="kavitha.r"
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
               <div>
@@ -6584,7 +6487,7 @@ export default function App() {
                   type="text"
                   value={teacherFormPassword}
                   onChange={(e) => setTeacherFormPassword(e.target.value)}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
             </div>
@@ -6607,8 +6510,8 @@ export default function App() {
                       }
                       className={`px-3 py-1 rounded-full text-xs font-semibold border ${
                         selected
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-slate-600 border-slate-200'
+                          ? 'bg-[#FF7A30] text-white border-[#FF7A30]'
+                          : 'bg-white text-slate-600 border-[#E0D8C8]'
                       }`}
                     >
                       {sub}
@@ -6638,8 +6541,8 @@ export default function App() {
                       }
                       className={`px-3 py-1 rounded-full text-xs font-semibold border ${
                         selected
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-600 border-slate-200'
+                          ? 'bg-[#13254B] text-white border-[#13254B]'
+                          : 'bg-white text-slate-600 border-[#E0D8C8]'
                       }`}
                     >
                       {cls.name}
@@ -6653,13 +6556,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setTeacherModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl border border-[#E0D8C8] text-[13px] font-semibold"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white font-['Fredoka',sans-serif] text-[13px] font-semibold"
               >
                 Save Teacher
               </button>
@@ -6670,14 +6573,14 @@ export default function App() {
 
       {/* ADMIN: STUDENT MODAL */}
       {studentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="fixed inset-0 z-50 bg-[#13254B]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form
             onSubmit={handleSaveStudent}
-            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-2xl border border-slate-200 p-5 pb-safe space-y-3.5 max-h-[90dvh] overflow-y-auto shadow-xl"
+            className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-3xl border border-[#E0D8C8] p-5 pb-safe space-y-3.5 max-h-[90dvh] overflow-y-auto shadow-xl"
           >
-            <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+            <div className="w-10 h-1 bg-[#E0D8C8] rounded-full mx-auto -mt-1 mb-1 shrink-0 sm:hidden" />
+            <div className="flex items-center justify-between border-b border-[#EAE3D2] pb-3">
+              <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                 {editingStudentId ? 'Edit Student' : 'Enroll Student'}
               </h3>
               <button
@@ -6689,7 +6592,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-[#FFF6E8] border border-[#E0D8C8]">
               <StudentAvatar
                 student={{
                   id: editingStudentId || studentFormName || 'new_stu',
@@ -6706,7 +6609,7 @@ export default function App() {
                   type="file"
                   accept="image/*"
                   onChange={handleStudentPhotoUpload}
-                  className="w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-600 hover:file:bg-blue-100"
+                  className="w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#FFF6E8] file:text-[#FF7A30] hover:file:bg-blue-100"
                 />
               </div>
               {studentFormPhotoUrl && (
@@ -6729,7 +6632,7 @@ export default function App() {
                   type="text"
                   value={studentFormName}
                   onChange={(e) => setStudentFormName(e.target.value)}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
               <div>
@@ -6740,7 +6643,7 @@ export default function App() {
                   type="text"
                   value={studentFormRoll}
                   onChange={(e) => setStudentFormRoll(e.target.value)}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
             </div>
@@ -6765,7 +6668,7 @@ export default function App() {
                   type="text"
                   value={studentFormParentName}
                   onChange={(e) => setStudentFormParentName(e.target.value)}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
               <div>
@@ -6776,7 +6679,7 @@ export default function App() {
                   type="text"
                   value={studentFormParentMobile}
                   onChange={(e) => setStudentFormParentMobile(e.target.value)}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
             </div>
@@ -6790,7 +6693,7 @@ export default function App() {
                   type="text"
                   value={studentFormUsername}
                   onChange={(e) => setStudentFormUsername(e.target.value)}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
               <div>
@@ -6801,7 +6704,7 @@ export default function App() {
                   type="text"
                   value={studentFormPassword}
                   onChange={(e) => setStudentFormPassword(e.target.value)}
-                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 text-sm"
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E0D8C8] text-sm"
                 />
               </div>
             </div>
@@ -6810,13 +6713,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setStudentModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl border border-[#E0D8C8] text-[13px] font-semibold"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-[13px] font-semibold"
+                className="px-4 py-2 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white font-['Fredoka',sans-serif] text-[13px] font-semibold"
               >
                 Save Student
               </button>

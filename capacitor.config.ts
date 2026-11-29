@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'Homework',
   webDir: 'out',
   server: {
-    url: 'https://homework-sk.vercel.app',
+    // url: 'https://homework-sk.vercel.app',
     cleartext: true,
     androidScheme: 'https',
   },
