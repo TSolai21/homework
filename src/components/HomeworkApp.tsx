@@ -1,6 +1,6 @@
 // @ts-nocheck
 'use client';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import AppLogo from './AppLogo';
 import { SchoolLogo, PRESET_SCHOOL_LOGOS } from './SchoolLogo';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase/client';
@@ -73,6 +73,7 @@ import {
 import {
   requestNotificationPermission,
   sendPushNotification,
+  showLocalNotificationAlert,
   listenToForegroundMessages,
   registerServiceWorker,
   getStoredFcmToken,
@@ -363,6 +364,18 @@ export default function App() {
   const [_isDbConnected, setIsDbConnected] = useState(false);
   const [_isDbLoading, setIsDbLoading] = useState(false);
 
+  // Notification deduplication & creator self-alert prevention
+  const handledAlertsRef = useRef(new Set());
+  const locallyCreatedIdsRef = useRef(new Set());
+  const userContextRef = useRef({
+    isAuthenticated: false,
+    activeRole: 'superadmin',
+    activeSchoolId: '',
+    activeTeacherId: '',
+    activeParentMobile: '',
+    parentClassSections: []
+  });
+
   // Load state from Supabase Database or fallback to localStorage
   const loadData = async () => {
     if (isSupabaseConfigured()) {
@@ -518,6 +531,127 @@ export default function App() {
       time: 'Now'
     }
   ]);
+
+  // Keep userContextRef synchronized for strict background role classification
+  useEffect(() => {
+    const parentClassSections = activeParentMobile
+      ? students.filter((s) => s.parentMobile === activeParentMobile).map((s) => s.classSection).filter(Boolean)
+      : [];
+    userContextRef.current = {
+      isAuthenticated,
+      activeRole,
+      activeSchoolId,
+      activeTeacherId,
+      activeParentMobile,
+      parentClassSections
+    };
+  }, [isAuthenticated, activeRole, activeSchoolId, activeTeacherId, activeParentMobile, students]);
+
+  // Strict role classification check to prevent irrelevant alerts
+  const shouldNotifyFor = (type, item) => {
+    const ctx = userContextRef.current;
+    if (!ctx.isAuthenticated) return false;
+
+    // 1. Author exclusion: do not notify the user for items they created themselves
+    if (item.id && locallyCreatedIdsRef.current.has(item.id)) {
+      return false;
+    }
+
+    // 2. School check: must belong to the active school
+    if (item.schoolId && ctx.activeSchoolId && item.schoolId !== ctx.activeSchoolId) {
+      return false;
+    }
+
+    // 3. Circular classification
+    if (type === 'notice') {
+      if (item.audience === 'Staff Only') {
+        return ctx.activeRole === 'teacher' || ctx.activeRole === 'admin' || ctx.activeRole === 'superadmin';
+      }
+      if (ctx.activeRole === 'parent') {
+        if (!item.audience || item.audience === 'All Classes' || item.audience === 'General') {
+          return true;
+        }
+        return ctx.parentClassSections.some((cls) => item.audience.includes(cls));
+      }
+      return true;
+    }
+
+    // 4. Homework classification
+    if (type === 'homework') {
+      // Parents only receive push alerts if their child is in that classSection
+      if (ctx.activeRole === 'parent') {
+        return ctx.parentClassSections.includes(item.classSection);
+      }
+      // Teachers and admins do not need homework creation push alerts
+      return false;
+    }
+
+    // 5. Doubt messages classification
+    if (type === 'doubt') {
+      if (item.sender === 'parent') {
+        // Teacher receives question from parent
+        if (ctx.activeRole === 'teacher') {
+          return !item.teacherId || item.teacherId === ctx.activeTeacherId;
+        }
+        return ctx.activeRole === 'admin' || ctx.activeRole === 'superadmin';
+      }
+      if (item.sender === 'teacher') {
+        // Parent receives reply from teacher
+        return ctx.activeRole === 'parent';
+      }
+    }
+
+    return false;
+  };
+
+  // Unified alert trigger with deduplication & role filtering
+  const triggerClassifiedAlert = (type, item, alertPayload) => {
+    // Check deduplication tag
+    if (handledAlertsRef.current.has(alertPayload.tag)) return;
+
+    // Check role relevance
+    if (!shouldNotifyFor(type, item)) return;
+
+    // Mark as handled
+    handledAlertsRef.current.add(alertPayload.tag);
+    if (handledAlertsRef.current.size > 200) {
+      const [first] = handledAlertsRef.current;
+      handledAlertsRef.current.delete(first);
+    }
+
+    // Display banner
+    setIncomingPushBanner({
+      title: alertPayload.title,
+      body: alertPayload.body,
+      time: 'Just now'
+    });
+
+    // Display toast
+    showToast(alertPayload.title);
+
+    // Update notification bell dropdown history
+    setRecentNotifications((prev) => [
+      {
+        id: `notif_${Date.now()}_${alertPayload.tag}`,
+        title: alertPayload.title,
+        body: alertPayload.body,
+        time: 'Just now'
+      },
+      ...prev.slice(0, 9)
+    ]);
+
+    // Play chime, haptics and trigger system notification
+    showLocalNotificationAlert({
+      title: alertPayload.title,
+      body: alertPayload.body,
+      tag: alertPayload.tag,
+      url: alertPayload.url || '/'
+    });
+
+    setTimeout(() => {
+      setIncomingPushBanner((curr) => (curr?.title === alertPayload.title ? null : curr));
+    }, 7000);
+  };
 
   // Parent Navigation & Filters
   const [parentBottomTab, setParentBottomTab] = useState('homework');
@@ -738,33 +872,15 @@ export default function App() {
               return [newNotice, ...prev];
             });
 
-            // Trigger In-App Banner, Toast & Push Alert
+            // Trigger In-App Banner, Toast & Push Alert (Role-filtered & deduplicated)
             const alertTitle = `School Circular: ${newNotice.title || 'New Announcement'}`;
             const alertBody = newNotice.body ? newNotice.body.slice(0, 110) : 'A new circular has been published.';
-            setIncomingPushBanner({
-              title: `${alertTitle} 🔔`,
-              body: alertBody,
-              time: 'Just now'
-            });
-            showToast(`🔔 ${alertTitle}`);
-            sendPushNotification({
+            triggerClassifiedAlert('notice', newNotice, {
               title: `${alertTitle} 🔔`,
               body: alertBody,
               tag: `notice-${newNotice.id}`,
-              data: { type: 'notice', noticeId: newNotice.id, url: '/' }
+              url: '/'
             });
-            setRecentNotifications((prev) => [
-              {
-                id: `notif_${Date.now()}_${newNotice.id}`,
-                title: alertTitle,
-                body: alertBody,
-                time: 'Just now'
-              },
-              ...prev.slice(0, 9)
-            ]);
-            setTimeout(() => {
-              setIncomingPushBanner((curr) => (curr?.title?.includes(newNotice.title) ? null : curr));
-            }, 8000);
           }
         )
         .on(
@@ -783,19 +899,13 @@ export default function App() {
             });
 
             if (payload.eventType === 'INSERT') {
-              const alertTitle = `New Homework: ${newHw.subject || 'Assignment'}`;
+              const alertTitle = `New Homework: ${newHw.subject || 'Assignment'} (${newHw.classSection})`;
               const alertBody = `${newHw.title || 'Check tasks'} • Due: ${newHw.dueDate || 'Soon'}`;
-              setIncomingPushBanner({
-                title: `${alertTitle} 📚`,
-                body: alertBody,
-                time: 'Just now'
-              });
-              showToast(`📚 ${alertTitle}`);
-              sendPushNotification({
+              triggerClassifiedAlert('homework', newHw, {
                 title: `${alertTitle} 📚`,
                 body: alertBody,
                 tag: `hw-${newHw.id}`,
-                data: { type: 'homework', homeworkId: newHw.id, url: '/' }
+                url: '/'
               });
             }
           }
@@ -824,18 +934,14 @@ export default function App() {
               };
             });
 
-            const alertTitle = `Doubt Reply from ${newMsg.senderName}`;
-            setIncomingPushBanner({
-              title: `${alertTitle} 💬`,
-              body: newMsg.text,
-              time: 'Just now'
-            });
-            showToast(`💬 ${alertTitle}: ${newMsg.text}`);
-            sendPushNotification({
+            const alertTitle = raw.sender === 'teacher'
+              ? `Teacher Reply from ${newMsg.senderName}`
+              : `Parent Doubt on ${hwId}`;
+            triggerClassifiedAlert('doubt', { ...newMsg, homeworkId: hwId }, {
               title: `${alertTitle} 💬`,
               body: newMsg.text,
               tag: `doubt-${raw.id}`,
-              data: { type: 'doubt', homeworkId: hwId, url: '/' }
+              url: '/'
             });
           }
         )
@@ -848,6 +954,7 @@ export default function App() {
       if (typeof cleanupWebMsg === 'function') cleanupWebMsg();
       if (channel) supabase.removeChannel(channel);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Periodic polling fallback every 6 seconds to guarantee updates even if mobile WebSockets sleep
@@ -865,22 +972,17 @@ export default function App() {
           setNotices((prev) => {
             const existingIds = new Set(prev.map((n) => n.id));
             const brandNew = mapped.filter((n) => !existingIds.has(n.id));
-            if (brandNew.length > 0) {
-              const newest = brandNew[0];
+            brandNew.forEach((newest) => {
               const alertTitle = `School Circular: ${newest.title || 'New Announcement'}`;
               const alertBody = newest.body ? newest.body.slice(0, 110) : 'A new circular has been published.';
-              setIncomingPushBanner({
-                title: `${alertTitle} 🔔`,
-                body: alertBody,
-                time: 'Just now'
-              });
-              showToast(`🔔 ${alertTitle}`);
-              sendPushNotification({
+              triggerClassifiedAlert('notice', newest, {
                 title: `${alertTitle} 🔔`,
                 body: alertBody,
                 tag: `notice-${newest.id}`,
-                data: { type: 'notice', noticeId: newest.id, url: '/' }
+                url: '/'
               });
+            });
+            if (brandNew.length > 0) {
               return [...brandNew, ...prev];
             }
             return prev;
@@ -897,22 +999,17 @@ export default function App() {
           setHomeworkList((prev) => {
             const existingIds = new Set(prev.map((h) => h.id));
             const brandNewHw = mappedHw.filter((h) => !existingIds.has(h.id));
-            if (brandNewHw.length > 0) {
-              const newest = brandNewHw[0];
-              const alertTitle = `New Homework: ${newest.subject || 'Assignment'}`;
+            brandNewHw.forEach((newest) => {
+              const alertTitle = `New Homework: ${newest.subject || 'Assignment'} (${newest.classSection})`;
               const alertBody = `${newest.title || 'Check tasks'} • Due: ${newest.dueDate || 'Soon'}`;
-              setIncomingPushBanner({
-                title: `${alertTitle} 📚`,
-                body: alertBody,
-                time: 'Just now'
-              });
-              showToast(`📚 ${alertTitle}`);
-              sendPushNotification({
+              triggerClassifiedAlert('homework', newest, {
                 title: `${alertTitle} 📚`,
                 body: alertBody,
                 tag: `hw-${newest.id}`,
-                data: { type: 'homework', homeworkId: newest.id, url: '/' }
+                url: '/'
               });
+            });
+            if (brandNewHw.length > 0) {
               return [...brandNewHw, ...prev];
             }
             return prev;
@@ -923,6 +1020,7 @@ export default function App() {
       }
     }, 6000);
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleEnablePushNotifications = async () => {
@@ -1418,6 +1516,8 @@ export default function App() {
       text: doubtDraft.trim(),
       time: 'Just now'
     };
+    locallyCreatedIdsRef.current.add(newMsg.id);
+    handledAlertsRef.current.add(`doubt-${newMsg.id}`);
     setDoubtThreads((prev) => ({
       ...prev,
       [doubtModalHwId]: [...(prev[doubtModalHwId] || []), newMsg]
@@ -1425,12 +1525,15 @@ export default function App() {
     dbAddDoubtMessage(doubtModalHwId, newMsg);
     setDoubtDraft('');
     showToast('Question sent to subject teacher.');
-    sendPushNotification({
-      title: `Parent Doubt • ${activeParentAccount.parentName}`,
-      body: `Doubt on homework: "${newMsg.text}"`,
-      tag: `doubt-${doubtModalHwId}`,
-      data: { type: 'doubt', hwId: doubtModalHwId }
-    });
+    sendPushNotification(
+      {
+        title: `Parent Doubt • ${activeParentAccount.parentName}`,
+        body: `Doubt on homework: "${newMsg.text}"`,
+        tag: `doubt-${newMsg.id}`,
+        data: { type: 'doubt', hwId: doubtModalHwId, sender: 'parent' }
+      },
+      { skipLocalAlert: true, topic: 'all_parents' }
+    );
   };
 
   const handleOpenSubmissionModal = (hw) => {
@@ -1576,6 +1679,8 @@ export default function App() {
       }
     };
 
+    locallyCreatedIdsRef.current.add(created.id);
+    handledAlertsRef.current.add(`hw-${created.id}`);
     setHomeworkList((prev) => [created, ...prev]);
     dbCreateHomework(created);
     setNewHwTitle('');
@@ -1586,12 +1691,15 @@ export default function App() {
     setExpandedHwMatrixId(created.id);
     setTeacherTab('tracker');
     showToast(`Homework published to ${newHwClass}.`);
-    sendPushNotification({
-      title: `New Homework: ${newHwSubject} (${newHwClass})`,
-      body: `${created.teacher} assigned "${created.title}". Due date: ${created.dueDate}`,
-      tag: `hw-${created.id}`,
-      data: { type: 'homework', hwId: created.id }
-    });
+    sendPushNotification(
+      {
+        title: `New Homework: ${newHwSubject} (${newHwClass})`,
+        body: `${created.teacher} assigned "${created.title}". Due date: ${created.dueDate}`,
+        tag: `hw-${created.id}`,
+        data: { type: 'homework', hwId: created.id, classSection: newHwClass, schoolId: created.schoolId }
+      },
+      { skipLocalAlert: true, topic: 'all_parents' }
+    );
   };
 
   const handleSaveAsTemplate = () => {
@@ -1681,6 +1789,8 @@ export default function App() {
       text,
       time: 'Just now'
     };
+    locallyCreatedIdsRef.current.add(reply.id);
+    handledAlertsRef.current.add(`doubt-${reply.id}`);
     setDoubtThreads((prev) => ({
       ...prev,
       [hwId]: [...(prev[hwId] || []), reply]
@@ -1688,12 +1798,15 @@ export default function App() {
     dbAddDoubtMessage(hwId, reply);
     setTeacherDoubtReplyDrafts((prev) => ({ ...prev, [hwId]: '' }));
     showToast('Reply sent to parent.');
-    sendPushNotification({
-      title: `Teacher Reply • ${reply.senderName}`,
-      body: reply.text,
-      tag: `doubt-reply-${hwId}`,
-      data: { type: 'doubt_reply', hwId }
-    });
+    sendPushNotification(
+      {
+        title: `Teacher Reply • ${reply.senderName}`,
+        body: reply.text,
+        tag: `doubt-${reply.id}`,
+        data: { type: 'doubt_reply', hwId, sender: 'teacher' }
+      },
+      { skipLocalAlert: true, topic: 'all_parents' }
+    );
   };
 
   // ============================================================================
@@ -2221,17 +2334,22 @@ export default function App() {
       body: noticeBody.trim(),
       acknowledgedBy: []
     };
+    locallyCreatedIdsRef.current.add(created.id);
+    handledAlertsRef.current.add(`notice-${created.id}`);
     setNotices((prev) => [created, ...prev]);
     dbCreateNotice(created);
     setNoticeTitle('');
     setNoticeBody('');
     showToast('Circular broadcast to parents.');
-    sendPushNotification({
-      title: `School Circular: ${created.title}`,
-      body: `${activeSchool.shortName || activeSchool.name}: ${created.body.slice(0, 90)}...`,
-      tag: `notice-${created.id}`,
-      data: { type: 'notice', noticeId: created.id }
-    });
+    sendPushNotification(
+      {
+        title: `School Circular: ${created.title}`,
+        body: `${activeSchool.shortName || activeSchool.name}: ${created.body.slice(0, 90)}...`,
+        tag: `notice-${created.id}`,
+        data: { type: 'notice', noticeId: created.id, audience: created.audience, schoolId: created.schoolId }
+      },
+      { skipLocalAlert: true, topic: 'all_parents' }
+    );
   };
 
   const handleImportCsv = () => {
