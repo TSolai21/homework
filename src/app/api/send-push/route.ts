@@ -1,0 +1,104 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getAdminMessaging } from '@/lib/firebase/admin';
+import { getRegisteredTokens } from '../register-device/route';
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const title = body?.title || 'School Notification';
+    const messageBody = body?.body || 'You have a new update from school.';
+    const tag = body?.tag || 'school-alert';
+    const url = body?.url || '/';
+    const topic = body?.topic || 'all_parents';
+    const token = body?.token;
+
+    const messaging = getAdminMessaging();
+    if (!messaging) {
+      console.warn('[API send-push] Firebase Admin messaging not initialized.');
+      return NextResponse.json({
+        success: false,
+        warning: 'Firebase Admin not initialized on server. Check FIREBASE_SERVICE_ACCOUNT_BASE64.',
+      });
+    }
+
+    const payload = {
+      notification: {
+        title,
+        body: messageBody,
+      },
+      data: {
+        tag,
+        url,
+        time: new Date().toISOString(),
+      },
+      android: {
+        priority: 'high' as const,
+        notification: {
+          icon: 'icon',
+          color: '#2563EB',
+          sound: 'default',
+          channelId: 'homework_alerts',
+        },
+      },
+      apns: {
+        payload: {
+          aps: {
+            sound: 'default',
+            badge: 1,
+          },
+        },
+      },
+      webpush: {
+        notification: {
+          icon: '/icon.svg',
+          badge: '/icon.svg',
+          tag,
+        },
+        fcmOptions: {
+          link: url,
+        },
+      },
+    };
+
+    const results: any[] = [];
+
+    // 1. Send to FCM Topic (delivers to all phones subscribed to topic)
+    try {
+      const topicResponse = await messaging.send({
+        ...payload,
+        topic,
+      });
+      results.push({ target: `topic:${topic}`, messageId: topicResponse });
+      console.log(`[API send-push] Successfully sent to topic ${topic}:`, topicResponse);
+    } catch (err: any) {
+      console.warn(`[API send-push] Error sending to topic ${topic}:`, err.message);
+    }
+
+    // 2. Also send directly to specific token if passed or all registered tokens
+    const tokensToSend = token ? [token] : getRegisteredTokens();
+    if (tokensToSend.length > 0) {
+      try {
+        const multicastResponse = await messaging.sendEachForMulticast({
+          ...payload,
+          tokens: tokensToSend,
+        });
+        results.push({
+          target: 'registered_tokens',
+          successCount: multicastResponse.successCount,
+          failureCount: multicastResponse.failureCount,
+        });
+        console.log('[API send-push] Multicast sent:', multicastResponse.successCount, 'successes');
+      } catch (err: any) {
+        console.warn('[API send-push] Multicast error:', err.message);
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      delivered: results,
+    });
+  } catch (err: any) {
+    console.error('[API send-push] Error:', err);
+    return NextResponse.json({ error: err.message || 'Internal error' }, { status: 500 });
+  }
+}

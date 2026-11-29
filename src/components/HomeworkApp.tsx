@@ -75,7 +75,8 @@ import {
   sendPushNotification,
   listenToForegroundMessages,
   registerServiceWorker,
-  getStoredFcmToken
+  getStoredFcmToken,
+  registerDeviceTokenOnServer
 } from '@/lib/firebase/messaging';
 import {
   isNative,
@@ -611,6 +612,7 @@ export default function App() {
           localStorage.setItem('fcm_token', tok);
           setActiveFcmToken(tok);
           setPushNotificationStatus('granted');
+          if (tok) registerDeviceTokenOnServer(tok);
         },
         onNotification: (notif) => {
           nativeHaptics.notificationSuccess();
@@ -637,7 +639,10 @@ export default function App() {
       if (typeof window !== 'undefined' && 'Notification' in window) {
         setPushNotificationStatus(Notification.permission);
         const storedTok = getStoredFcmToken();
-        if (storedTok) setActiveFcmToken(storedTok);
+        if (storedTok) {
+          setActiveFcmToken(storedTok);
+          registerDeviceTokenOnServer(storedTok);
+        }
       }
     }
 
@@ -826,6 +831,7 @@ export default function App() {
     setPushNotificationStatus(res.status);
     if (res.token) {
       setActiveFcmToken(res.token);
+      registerDeviceTokenOnServer(res.token);
     }
     if (res.granted) {
       nativeHaptics.notificationSuccess();

@@ -122,6 +122,9 @@ export async function requestNotificationPermission(): Promise<{
     }
 
     localStorage.setItem("homework_push_enabled", "true");
+    if (fcmToken) {
+      registerDeviceTokenOnServer(fcmToken);
+    }
     playNotificationChime();
     triggerHapticFeedback();
 
@@ -156,7 +159,21 @@ export function getFirebaseProjectDetails() {
   };
 }
 
-// Send a push notification (works across SW background, native browser API, and in-app toast)
+// Register device token on server for remote FCM cross-device pushes
+export async function registerDeviceTokenOnServer(token: string) {
+  if (!token || typeof window === 'undefined') return;
+  try {
+    await fetch('/api/register-device', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+  } catch (err) {
+    console.info('Token registration on server notice:', err);
+  }
+}
+
+// Send a push notification (works across SW background, native browser API, in-app toast, AND server FCM dispatch)
 export async function sendPushNotification(payload: PushNotificationPayload) {
   if (typeof window === "undefined") return;
 
@@ -170,6 +187,23 @@ export async function sendPushNotification(payload: PushNotificationPayload) {
       detail: payload,
     })
   );
+
+  // Dispatch to Next.js server push route to trigger real Firebase Cloud Messaging across all mobile devices
+  try {
+    fetch('/api/send-push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: payload.title,
+        body: payload.body,
+        tag: payload.tag || 'homework-alert',
+        url: payload.url || '/',
+        topic: 'all_parents',
+      }),
+    }).catch(() => {});
+  } catch {
+    // Non-blocking
+  }
 
   // If browser notifications are not granted, return early
   if (!("Notification" in window) || Notification.permission !== "granted") {
