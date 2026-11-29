@@ -4949,7 +4949,7 @@ export default function App() {
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider text-[#FF7A30] mb-0.5">
-                      Sawubona, {activeParentAccount?.parentName || 'Ayanda'}
+                      Welcome, {activeParentAccount?.parentName || 'Parent'}
                     </p>
                     <h1 className="text-2xl font-bold font-['Fredoka',sans-serif] text-[#13254B]">
                       {parentBottomTab === 'notices'
@@ -4958,11 +4958,11 @@ export default function App() {
                         ? 'Weekly Progress'
                         : parentBottomTab === 'profile'
                         ? 'Parent Account'
-                        : 'Homework & Notices'}
+                        : 'Homework & Circulars'}
                     </h1>
                   </div>
 
-                  {/* Funda Child Switcher Pills */}
+                  {/* Child Switcher Pills */}
                   {parentChildren.length > 0 && (
                     <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
                       {parentChildren.map((child) => {
@@ -4997,68 +4997,95 @@ export default function App() {
                   )}
                 </div>
 
-                {/* "THINGS NEED YOU" ACTION BANNER CARDS (MATCHING FUNDA MOCKUP) */}
-                {parentBottomTab === 'homework' && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#13254B]/70 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-[#FF7A30]" />
-                        <span>2 things need you</span>
-                      </p>
-                      <span className="text-[11px] font-bold text-[#FF7A30]">Action required</span>
-                    </div>
+                {/* DYNAMIC ACTION SUMMARY CARDS (REAL HOMEWORK & CIRCULARS) */}
+                {parentBottomTab === 'homework' && activeChild && (() => {
+                  const pendingHwCount = childClassHomework.filter(
+                    (hw) => !hw.completedByStudents.includes(activeChild.id)
+                  ).length;
+                  const unackedNotices = notices.filter(
+                    (nt) =>
+                      (!nt.schoolId ||
+                        !activeSchool.id ||
+                        nt.schoolId === activeSchool.id ||
+                        nt.schoolId === activeChild.schoolId) &&
+                      !nt.acknowledgedBy.includes(activeParentMobile)
+                  );
+                  const totalActions = (pendingHwCount > 0 ? 1 : 0) + (unackedNotices.length > 0 ? 1 : 0);
+                  if (totalActions === 0) return null;
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* Action Card 1: Permission Slip */}
-                      <div className="bg-[#FFF6E8] border-2 border-[#FF7A30]/40 rounded-3xl p-4 shadow-sm flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-2xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center shrink-0">
-                            <FiFileText className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-[#13254B] truncate">Zoo excursion slip</span>
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FF7A30] text-white">Due Wed</span>
-                            </div>
-                            <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                              {activeChild?.name || 'Lerato'} • Grade {activeChild?.classSection || '4B'}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setParentBottomTab('notices')}
-                          className="px-3.5 py-1.5 rounded-xl bg-[#13254B] hover:bg-[#1E3466] text-white text-xs font-bold font-['Fredoka',sans-serif] shrink-0 transition"
-                        >
-                          Sign
-                        </button>
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#13254B]/70 flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[#FF7A30]" />
+                          <span>Needs your attention</span>
+                        </p>
+                        <span className="text-[11px] font-bold text-[#FF7A30]">
+                          {pendingHwCount + unackedNotices.length} pending
+                        </span>
                       </div>
 
-                      {/* Action Card 2: Fee Payment */}
-                      <div className="bg-[#FFF6E8] border-2 border-[#FFC940] rounded-3xl p-4 shadow-sm flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-2xl bg-[#FFC940]/20 text-[#13254B] flex items-center justify-center shrink-0">
-                            <FiCreditCard className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-[#13254B] truncate">October term fees</span>
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFC940] text-[#13254B]">R2 010,00</span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {pendingHwCount > 0 && (
+                          <div className="bg-white border-2 border-[#FF7A30]/35 rounded-2xl p-3.5 shadow-xs flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-[#FF7A30]/15 text-[#FF7A30] flex items-center justify-center shrink-0">
+                                <FiBookOpen className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-bold text-[#13254B] truncate">
+                                    {pendingHwCount} Pending {pendingHwCount === 1 ? 'Assignment' : 'Assignments'}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                  {activeChild.name} • {activeChild.classSection}
+                                </p>
+                              </div>
                             </div>
-                            <p className="text-[11px] text-slate-500 truncate mt-0.5">Due 1 Nov • 2 children</p>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTimeframe('Today')}
+                              className="px-3.5 py-1.5 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-bold font-['Fredoka',sans-serif] shrink-0 transition active:scale-95"
+                            >
+                              View
+                            </button>
                           </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => showToast('Redirecting to secure fees payment portal...')}
-                          className="px-3.5 py-1.5 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-bold font-['Fredoka',sans-serif] shrink-0 transition"
-                        >
-                          Pay
-                        </button>
+                        )}
+
+                        {unackedNotices.length > 0 && (
+                          <div className="bg-white border-2 border-[#FFC940]/60 rounded-2xl p-3.5 shadow-xs flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-[#FFC940]/25 text-[#13254B] flex items-center justify-center shrink-0">
+                                <FiMegaphone className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-bold text-[#13254B] truncate">
+                                    {unackedNotices[0].title}
+                                  </span>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFC940] text-[#13254B] shrink-0">
+                                    {unackedNotices.length} new
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                  School circular awaiting acknowledgment
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setParentBottomTab('notices')}
+                              className="px-3.5 py-1.5 rounded-xl bg-[#13254B] hover:bg-[#1E3466] text-white text-xs font-bold font-['Fredoka',sans-serif] shrink-0 transition active:scale-95"
+                            >
+                              Review
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Mobile Notification Enable Banner if not granted */}
                 {pushNotificationStatus !== 'granted' && (

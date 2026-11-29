@@ -84,7 +84,7 @@ export default function LoginScreen({
               <span className="text-[#5AB0F5]">without the group chats.</span>
             </h1>
             <p className="text-[#FFF6E8]/80 text-[12.5px] leading-relaxed font-medium">
-              One calm feed for notices, homework, fees and permission slips.
+              One calm feed for daily homework, teacher updates, and school circulars.
             </p>
           </div>
 
@@ -92,15 +92,15 @@ export default function LoginScreen({
           <div className="flex items-center gap-2 mt-5 relative z-10">
             <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 text-[11px] font-semibold text-white/90 backdrop-blur-sm">
               <FiBell className="w-3.5 h-3.5 text-[#FFC940]" />
-              <span>Notices</span>
+              <span>Circulars</span>
             </div>
             <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 text-[11px] font-semibold text-white/90 backdrop-blur-sm">
               <FiFileText className="w-3.5 h-3.5 text-[#34B27B]" />
               <span>Homework</span>
             </div>
             <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 text-[11px] font-semibold text-white/90 backdrop-blur-sm">
-              <FiCreditCard className="w-3.5 h-3.5 text-[#FF7A30]" />
-              <span>Slips & Fees</span>
+              <FiCheckCircle className="w-3.5 h-3.5 text-[#FF7A30]" />
+              <span>Progress</span>
             </div>
           </div>
         </div>
@@ -111,7 +111,7 @@ export default function LoginScreen({
             {/* Form Title */}
             <div className="mb-5 pt-1">
               <h2 className="text-[22px] font-bold font-['Fredoka',sans-serif] text-[#13254B]">
-                Sign in to <span className="text-[#FF7A30]">funda</span>
+                Sign in to <span className="text-[#FF7A30]">Homework.</span>
               </h2>
               <p className="text-slate-500 text-[12.5px] font-medium mt-0.5">
                 Enter your username/email and password to continue.
