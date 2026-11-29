@@ -721,7 +721,7 @@ export default function App() {
     let channel: any = null;
     if (isSupabaseConfigured()) {
       channel = supabase
-        .channel('school_realtime_feed_' + Math.random().toString(36).slice(2, 7))
+        .channel('school_realtime_feed')
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'notices' },
@@ -848,6 +848,81 @@ export default function App() {
       if (typeof cleanupWebMsg === 'function') cleanupWebMsg();
       if (channel) supabase.removeChannel(channel);
     };
+  }, []);
+
+  // Periodic polling fallback every 6 seconds to guarantee updates even if mobile WebSockets sleep
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const interval = setInterval(async () => {
+      try {
+        const { data: latestNotices } = await supabase
+          .from('notices')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(15);
+        if (latestNotices && Array.isArray(latestNotices)) {
+          const mapped = latestNotices.map(mapNoticeFromDb);
+          setNotices((prev) => {
+            const existingIds = new Set(prev.map((n) => n.id));
+            const brandNew = mapped.filter((n) => !existingIds.has(n.id));
+            if (brandNew.length > 0) {
+              const newest = brandNew[0];
+              const alertTitle = `School Circular: ${newest.title || 'New Announcement'}`;
+              const alertBody = newest.body ? newest.body.slice(0, 110) : 'A new circular has been published.';
+              setIncomingPushBanner({
+                title: `${alertTitle} 🔔`,
+                body: alertBody,
+                time: 'Just now'
+              });
+              showToast(`🔔 ${alertTitle}`);
+              sendPushNotification({
+                title: `${alertTitle} 🔔`,
+                body: alertBody,
+                tag: `notice-${newest.id}`,
+                data: { type: 'notice', noticeId: newest.id, url: '/' }
+              });
+              return [...brandNew, ...prev];
+            }
+            return prev;
+          });
+        }
+
+        const { data: latestHw } = await supabase
+          .from('homework')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(15);
+        if (latestHw && Array.isArray(latestHw)) {
+          const mappedHw = latestHw.map(mapHomeworkFromDb);
+          setHomeworkList((prev) => {
+            const existingIds = new Set(prev.map((h) => h.id));
+            const brandNewHw = mappedHw.filter((h) => !existingIds.has(h.id));
+            if (brandNewHw.length > 0) {
+              const newest = brandNewHw[0];
+              const alertTitle = `New Homework: ${newest.subject || 'Assignment'}`;
+              const alertBody = `${newest.title || 'Check tasks'} • Due: ${newest.dueDate || 'Soon'}`;
+              setIncomingPushBanner({
+                title: `${alertTitle} 📚`,
+                body: alertBody,
+                time: 'Just now'
+              });
+              showToast(`📚 ${alertTitle}`);
+              sendPushNotification({
+                title: `${alertTitle} 📚`,
+                body: alertBody,
+                tag: `hw-${newest.id}`,
+                data: { type: 'homework', homeworkId: newest.id, url: '/' }
+              });
+              return [...brandNewHw, ...prev];
+            }
+            return prev;
+          });
+        }
+      } catch {
+        // silent fallback
+      }
+    }, 6000);
+    return () => clearInterval(interval);
   }, []);
 
   const handleEnablePushNotifications = async () => {
@@ -2648,6 +2723,29 @@ export default function App() {
                   )}
                 </div>
 
+                {/* Mobile Notification Enable Banner if not granted */}
+                {pushNotificationStatus !== 'granted' && (
+                  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-xs shrink-0">
+                        <FiBell className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900">Enable Push Notifications</h4>
+                        <p className="text-xs text-slate-600">Get instant alerts and audio chimes when teachers post homework or school circulars are published.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleEnablePushNotifications}
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shrink-0 shadow-xs"
+                    >
+                      <FiBellRing className="w-4 h-4" />
+                      <span>Enable Notifications Now</span>
+                    </button>
+                  </div>
+                )}
+
                 {/* Network KPI Summary Row */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                   {[
@@ -4203,6 +4301,29 @@ export default function App() {
                   )}
                 </div>
 
+                {/* Mobile Notification Enable Banner if not granted */}
+                {pushNotificationStatus !== 'granted' && (
+                  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-xs shrink-0">
+                        <FiBell className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900">Enable Push Notifications</h4>
+                        <p className="text-xs text-slate-600">Get instant alerts and audio chimes when teachers post homework or school circulars are published.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleEnablePushNotifications}
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shrink-0 shadow-xs"
+                    >
+                      <FiBellRing className="w-4 h-4" />
+                      <span>Enable Notifications Now</span>
+                    </button>
+                  </div>
+                )}
+
                 {/* TEACHER TRACKER TAB */}
                 {teacherTab === 'tracker' && (
                   <div className="space-y-4">
@@ -4736,6 +4857,29 @@ export default function App() {
                     </div>
                   )}
                 </div>
+
+                {/* Mobile Notification Enable Banner if not granted */}
+                {pushNotificationStatus !== 'granted' && (
+                  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2.5 rounded-xl bg-blue-600 text-white shadow-xs shrink-0">
+                        <FiBell className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900">Enable Push Notifications</h4>
+                        <p className="text-xs text-slate-600">Get instant alerts and audio chimes when teachers post homework or school circulars are published.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleEnablePushNotifications}
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shrink-0 shadow-xs"
+                    >
+                      <FiBellRing className="w-4 h-4" />
+                      <span>Enable Notifications Now</span>
+                    </button>
+                  </div>
+                )}
 
                 {parentBottomTab === 'homework' && activeChild && (
                   <div className="space-y-4">

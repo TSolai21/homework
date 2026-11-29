@@ -26,16 +26,16 @@ function initAdmin(): Messaging | null {
       }
     }
 
-    // 2. Try local service-account.json file
-    if (!serviceAccount) {
+    // 2. Try local service-account.json file in development
+    if (!serviceAccount && process.env.NODE_ENV !== 'production') {
       const localPaths = [
         path.join(process.cwd(), 'service-account.json'),
         '/Users/solaikumar/Downloads/homework2376-firebase-adminsdk-fbsvc-2b46532b6b.json',
       ];
       for (const p of localPaths) {
-        if (fs.existsSync(p)) {
+        if (fs.existsSync(/*turbopackIgnore: true*/ p)) {
           try {
-            serviceAccount = JSON.parse(fs.readFileSync(p, 'utf8'));
+            serviceAccount = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ p, 'utf8'));
             break;
           } catch {
             // ignore
