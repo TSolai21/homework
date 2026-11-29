@@ -419,97 +419,6 @@ export default function App() {
     loadData();
   }, []);
 
-  // Real-time Supabase Database Listener for Circulars, Homework & Doubts across all devices
-  useEffect(() => {
-    if (!isSupabaseConfigured()) return;
-
-    const channel = supabase
-      .channel('school_realtime_feed')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'notices' },
-        (payload) => {
-          if (!payload.new) return;
-          const newNotice = mapNoticeFromDb(payload.new);
-          setNotices((prev) => {
-            if (prev.some((n) => n.id === newNotice.id)) return prev;
-            // Trigger push notification on this device!
-            sendPushNotification({
-              title: `School Circular: ${newNotice.title || 'New Announcement'} 🔔`,
-              body: `${newNotice.body ? newNotice.body.slice(0, 100) : 'A new circular has been published.'}...`,
-              tag: `notice-${newNotice.id}`,
-              data: { type: 'notice', noticeId: newNotice.id, url: '/' }
-            });
-            return [newNotice, ...prev];
-          });
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'homework' },
-        (payload) => {
-          if (!payload.new) return;
-          const newHw = mapHomeworkFromDb(payload.new);
-          setHomeworkList((prev) => {
-            if (prev.some((h) => h.id === newHw.id)) return prev;
-            sendPushNotification({
-              title: `New Homework: ${newHw.subject || 'Assignment'} 📚`,
-              body: `${newHw.title || 'Check tasks'} • Due: ${newHw.dueDate || 'Soon'}`,
-              tag: `hw-${newHw.id}`,
-              data: { type: 'homework', homeworkId: newHw.id, url: '/' }
-            });
-            return [newHw, ...prev];
-          });
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'homework' },
-        (payload) => {
-          if (!payload.new) return;
-          const updatedHw = mapHomeworkFromDb(payload.new);
-          setHomeworkList((prev) =>
-            prev.map((h) => (h.id === updatedHw.id ? updatedHw : h))
-          );
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'doubt_messages' },
-        (payload) => {
-          if (!payload.new) return;
-          const raw = payload.new;
-          const hwId = raw.homework_id;
-          const newMsg = {
-            id: raw.id,
-            sender: raw.sender,
-            senderName: raw.sender_name || (raw.sender === 'teacher' ? 'Subject Teacher' : 'Parent'),
-            text: raw.text || '',
-            time: raw.time || 'Just now',
-          };
-          setDoubtThreads((prev) => {
-            const thread = prev[hwId] || [];
-            if (thread.some((m) => m.id === newMsg.id)) return prev;
-            sendPushNotification({
-              title: `Doubt Reply from ${newMsg.senderName} 💬`,
-              body: newMsg.text,
-              tag: `doubt-${raw.id}`,
-              data: { type: 'doubt', homeworkId: hwId, url: '/' }
-            });
-            return {
-              ...prev,
-              [hwId]: [...thread, newMsg],
-            };
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
   // Persist changes to localStorage
   useEffect(() => {
     if (!hydrated) return;
@@ -680,12 +589,27 @@ export default function App() {
         return false;
       }
     });
+    return () => {
+      if (typeof cleanupNative === 'function') cleanupNative();
+    };
+  }, [
+    schoolModalOpen,
+    classModalOpen,
+    teacherModalOpen,
+    studentModalOpen,
+    doubtModalHwId,
+    submissionModalHw,
+    pushModalOpen
+  ]);
 
-    // 2. Register Native Push if running in Capacitor Native shell (iOS / Android)
+  // 2. Permanent Push Notification Registration & Supabase Real-time Feed Listener
+  useEffect(() => {
+    // Register Capacitor Native Push or Web Push
     if (isNative()) {
       registerNativePush({
         onToken: (tok) => {
           localStorage.setItem('fcm_token', tok);
+          setActiveFcmToken(tok);
           setPushNotificationStatus('granted');
         },
         onNotification: (notif) => {
@@ -695,25 +619,20 @@ export default function App() {
             body: notif.body,
             time: 'Just now'
           });
-          setRecentNotifications((prev) => {
-            if (prev.length > 0 && prev[0].title === notif.title && prev[0].body === notif.body) {
-              return prev;
-            }
-            return [
-              {
-                id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-                title: notif.title,
-                body: notif.body,
-                time: 'Just now'
-              },
-              ...prev.slice(0, 9)
-            ];
-          });
+          showToast(`🔔 ${notif.title}`);
+          setRecentNotifications((prev) => [
+            {
+              id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+              title: notif.title,
+              body: notif.body,
+              time: 'Just now'
+            },
+            ...prev.slice(0, 9)
+          ]);
         }
       });
       setPushNotificationStatus('granted');
     } else {
-      // 3. Web Service Worker & FCM Fallback
       registerServiceWorker();
       if (typeof window !== 'undefined' && 'Notification' in window) {
         setPushNotificationStatus(Notification.permission);
@@ -722,6 +641,7 @@ export default function App() {
       }
     }
 
+    // Foreground Custom Event Push Listener
     const cleanupWebMsg = listenToForegroundMessages((payload) => {
       nativeHaptics.notificationSuccess();
       setIncomingPushBanner({
@@ -729,6 +649,7 @@ export default function App() {
         body: payload.body,
         time: 'Just now'
       });
+      showToast(`🔔 ${payload.title}`);
       setRecentNotifications((prev) => {
         if (prev.length > 0 && prev[0].title === payload.title && prev[0].body === payload.body) {
           return prev;
@@ -745,22 +666,141 @@ export default function App() {
       });
       setTimeout(() => {
         setIncomingPushBanner((curr) => (curr?.title === payload.title ? null : curr));
-      }, 6500);
+      }, 7000);
     });
 
+    // Supabase Real-time Database Channel (Listens to Circulars, Homework & Doubts across ALL devices)
+    let channel: any = null;
+    if (isSupabaseConfigured()) {
+      channel = supabase
+        .channel('school_realtime_feed_' + Math.random().toString(36).slice(2, 7))
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'notices' },
+          (payload) => {
+            if (!payload.new || !payload.new.id) return;
+            const newNotice = mapNoticeFromDb(payload.new);
+
+            // Update state
+            setNotices((prev) => {
+              const exists = prev.some((n) => n.id === newNotice.id);
+              if (exists) {
+                return prev.map((n) => (n.id === newNotice.id ? newNotice : n));
+              }
+              return [newNotice, ...prev];
+            });
+
+            // Trigger In-App Banner, Toast & Push Alert
+            const alertTitle = `School Circular: ${newNotice.title || 'New Announcement'}`;
+            const alertBody = newNotice.body ? newNotice.body.slice(0, 110) : 'A new circular has been published.';
+            setIncomingPushBanner({
+              title: `${alertTitle} 🔔`,
+              body: alertBody,
+              time: 'Just now'
+            });
+            showToast(`🔔 ${alertTitle}`);
+            sendPushNotification({
+              title: `${alertTitle} 🔔`,
+              body: alertBody,
+              tag: `notice-${newNotice.id}`,
+              data: { type: 'notice', noticeId: newNotice.id, url: '/' }
+            });
+            setRecentNotifications((prev) => [
+              {
+                id: `notif_${Date.now()}_${newNotice.id}`,
+                title: alertTitle,
+                body: alertBody,
+                time: 'Just now'
+              },
+              ...prev.slice(0, 9)
+            ]);
+            setTimeout(() => {
+              setIncomingPushBanner((curr) => (curr?.title?.includes(newNotice.title) ? null : curr));
+            }, 8000);
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'homework' },
+          (payload) => {
+            if (!payload.new || !payload.new.id) return;
+            const newHw = mapHomeworkFromDb(payload.new);
+
+            setHomeworkList((prev) => {
+              const exists = prev.some((h) => h.id === newHw.id);
+              if (exists) {
+                return prev.map((h) => (h.id === newHw.id ? newHw : h));
+              }
+              return [newHw, ...prev];
+            });
+
+            if (payload.eventType === 'INSERT') {
+              const alertTitle = `New Homework: ${newHw.subject || 'Assignment'}`;
+              const alertBody = `${newHw.title || 'Check tasks'} • Due: ${newHw.dueDate || 'Soon'}`;
+              setIncomingPushBanner({
+                title: `${alertTitle} 📚`,
+                body: alertBody,
+                time: 'Just now'
+              });
+              showToast(`📚 ${alertTitle}`);
+              sendPushNotification({
+                title: `${alertTitle} 📚`,
+                body: alertBody,
+                tag: `hw-${newHw.id}`,
+                data: { type: 'homework', homeworkId: newHw.id, url: '/' }
+              });
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'doubt_messages' },
+          (payload) => {
+            if (!payload.new || !payload.new.id) return;
+            const raw = payload.new;
+            const hwId = raw.homework_id;
+            const newMsg = {
+              id: raw.id,
+              sender: raw.sender,
+              senderName: raw.sender_name || (raw.sender === 'teacher' ? 'Subject Teacher' : 'Parent'),
+              text: raw.text || '',
+              time: raw.time || 'Just now',
+            };
+
+            setDoubtThreads((prev) => {
+              const thread = prev[hwId] || [];
+              if (thread.some((m) => m.id === newMsg.id)) return prev;
+              return {
+                ...prev,
+                [hwId]: [...thread, newMsg],
+              };
+            });
+
+            const alertTitle = `Doubt Reply from ${newMsg.senderName}`;
+            setIncomingPushBanner({
+              title: `${alertTitle} 💬`,
+              body: newMsg.text,
+              time: 'Just now'
+            });
+            showToast(`💬 ${alertTitle}: ${newMsg.text}`);
+            sendPushNotification({
+              title: `${alertTitle} 💬`,
+              body: newMsg.text,
+              tag: `doubt-${raw.id}`,
+              data: { type: 'doubt', homeworkId: hwId, url: '/' }
+            });
+          }
+        )
+        .subscribe((status, err) => {
+          if (err) console.warn('[Supabase Realtime Feed status]:', status, err);
+        });
+    }
+
     return () => {
-      if (typeof cleanupNative === 'function') cleanupNative();
       if (typeof cleanupWebMsg === 'function') cleanupWebMsg();
+      if (channel) supabase.removeChannel(channel);
     };
-  }, [
-    schoolModalOpen,
-    classModalOpen,
-    teacherModalOpen,
-    studentModalOpen,
-    doubtModalHwId,
-    submissionModalHw,
-    pushModalOpen
-  ]);
+  }, []);
 
   const handleEnablePushNotifications = async () => {
     nativeHaptics.impact('light');
@@ -852,7 +892,7 @@ export default function App() {
 
   const schoolNotices = useMemo(() => {
     if (!activeSchool.id) return notices;
-    return notices.filter((n) => n.schoolId === activeSchool.id);
+    return notices.filter((n) => !n.schoolId || n.schoolId === activeSchool.id);
   }, [notices, activeSchool.id]);
 
   const activeParentAccount = useMemo(() => {
@@ -5026,7 +5066,9 @@ export default function App() {
                       .filter(
                         (nt) =>
                           !nt.schoolId ||
-                          nt.schoolId === (activeChild?.schoolId || activeSchool.id)
+                          !activeSchool.id ||
+                          nt.schoolId === activeSchool.id ||
+                          (activeChild && nt.schoolId === activeChild.schoolId)
                       )
                       .map((nt) => {
                         const acked = nt.acknowledgedBy.includes(activeParentMobile);
