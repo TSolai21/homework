@@ -68,7 +68,9 @@ import {
   Paperclip as FiPaperclip,
   LayoutDashboard as FiDashboard,
   Building2 as FiBuilding,
-  BellRing as FiBellRing
+  BellRing as FiBellRing,
+  Lock as FiLock,
+  AlertCircle as FiAlertCircle
 } from 'lucide-react';
 import {
   requestNotificationPermission,
@@ -505,6 +507,7 @@ export default function App() {
 
   // Global Top Search & AI Assistant State
   const [globalQuery, setGlobalQuery] = useState('');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiResponse, setAiResponse] = useState(
     'Ask me for class completion insights, pending parent reminders, or a quick homework summary.'
@@ -1452,6 +1455,11 @@ export default function App() {
     const target = homeworkList.find((h) => h.id === hwId);
     if (target) {
       const exists = target.completedByStudents.includes(activeChild.id);
+      if (!exists) {
+        nativeHaptics.notificationSuccess();
+      } else {
+        nativeHaptics.impact('light');
+      }
       const updated = exists
         ? target.completedByStudents.filter((id) => id !== activeChild.id)
         : [...target.completedByStudents, activeChild.id];
@@ -2436,101 +2444,112 @@ export default function App() {
   // SIGN-IN SCREEN (CLEAN MODERN SAAS BLUE STYLE)
   // ============================================================================
   if (!isAuthenticated) {
+    const loginRoles = [
+      { id: 'superadmin', label: 'Super Admin', emoji: '🏢', color: 'bg-violet-50 border-violet-200 text-violet-700' },
+      { id: 'admin', label: 'School Admin', emoji: '🎓', color: 'bg-blue-50 border-blue-200 text-blue-700' },
+      { id: 'teacher', label: 'Teacher', emoji: '📚', color: 'bg-emerald-50 border-emerald-200 text-emerald-700' },
+      { id: 'parent', label: 'Parent', emoji: '👨‍👩‍👧', color: 'bg-amber-50 border-amber-200 text-amber-700' },
+    ];
     return (
-      <div className="min-h-[100dvh] bg-[#F8FAFC] text-slate-900 app-root flex flex-col justify-between sm:justify-center items-center p-5 sm:p-6">
+      <div className="min-h-[100dvh] bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 text-slate-900 app-root flex flex-col justify-end sm:justify-center items-center sm:p-6">
         <style>{GLOBAL_CSS}</style>
-        <div className="w-full max-w-[420px] bg-white border border-slate-200/80 rounded-2xl p-6 sm:p-9 shadow-[0_10px_30px_-10px_rgba(15,23,42,0.06)]">
-          <div className="mb-7">
-            <div className="mb-5">
-              <AppLogo size="lg" showText subtitle={loginRole === 'superadmin' ? 'Multi-School Console' : (activeSchool?.shortName || activeSchool?.name)} />
-            </div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">
-              Welcome back
-            </h1>
-            <p className="text-[13px] text-slate-500 mt-1">
-              {loginRole === 'superadmin'
-                ? 'Application Platform Administration • Multi-School Console'
-                : `${activeSchool.name} • School Portal`}
+        {/* Hero top area – visible on mobile above the card */}
+        <div className="flex-1 flex flex-col items-center justify-center pb-6 sm:hidden">
+          <AppLogo size="lg" showText light subtitle={loginRole === 'superadmin' ? 'Multi-School Console' : (activeSchool?.shortName || activeSchool?.name)} />
+          <p className="text-blue-200 text-[13px] mt-2 text-center px-6">
+            {loginRole === 'superadmin' ? 'Multi-School Platform Administration' : `${activeSchool?.name || 'School'} Portal`}
+          </p>
+        </div>
+
+        <div className="w-full sm:max-w-[420px] bg-white rounded-t-3xl sm:rounded-2xl p-6 pb-8 sm:p-9 shadow-[0_-8px_40px_rgba(15,23,42,0.18)] sm:shadow-[0_10px_40px_rgba(15,23,42,0.18)]">
+          {/* Desktop logo (hidden on mobile – shown above card) */}
+          <div className="hidden sm:block mb-6">
+            <AppLogo size="lg" showText subtitle={loginRole === 'superadmin' ? 'Multi-School Console' : (activeSchool?.shortName || activeSchool?.name)} />
+            <p className="text-slate-500 text-[13px] mt-1">
+              {loginRole === 'superadmin' ? 'Multi-School Platform Administration' : `${activeSchool?.name || 'School'} Portal`}
             </p>
           </div>
 
-          <div className="grid grid-cols-4 bg-slate-100 p-1 rounded-xl mb-6">
-            {[
-              { id: 'superadmin', label: 'Super Admin' },
-              { id: 'admin', label: 'School Admin' },
-              { id: 'teacher', label: 'Teacher' },
-              { id: 'parent', label: 'Parent' }
-            ].map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => {
-                  setLoginRole(r.id);
-                  setLoginError('');
-                }}
-                className={`py-2 text-xs font-semibold rounded-lg transition ${
-                  loginRole === r.id
-                    ? 'bg-white text-blue-600 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
+          {/* Role picker – icon cards */}
+          <div className="mb-5">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-2.5">Sign in as</p>
+            <div className="grid grid-cols-4 gap-2">
+              {loginRoles.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => { setLoginRole(r.id); setLoginError(''); }}
+                  className={`flex flex-col items-center gap-1 py-2.5 px-1 rounded-xl border-2 transition-all duration-150 active:scale-95 ${
+                    loginRole === r.id
+                      ? r.color + ' border-current shadow-sm'
+                      : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300'
+                  }`}
+                >
+                  <span className="text-xl leading-none">{r.emoji}</span>
+                  <span className="text-[9px] font-bold text-center leading-tight">{r.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
-          <form onSubmit={handleCredentialLogin} className="space-y-4">
+          <form onSubmit={handleCredentialLogin} className="space-y-3.5">
             {loginError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[13px]">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[13px] flex items-center gap-2">
+                <FiAlertCircle className="w-4 h-4 shrink-0" />
                 {loginError}
               </div>
             )}
 
+            {loginRole !== 'superadmin' && schools.length > 0 && (
+              <div>
+                <label className="block text-[12px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Campus</label>
+                <select
+                  value={activeSchoolId}
+                  onChange={(e) => setActiveSchoolId(e.target.value)}
+                  className="w-full min-h-[50px] px-4 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900 font-medium focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition"
+                >
+                  {schools.map((sch) => (
+                    <option key={sch.id} value={sch.id}>
+                      {sch.name} ({sch.city})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-                {loginRole === 'superadmin'
-                  ? 'Application Super Admin username'
-                  : loginRole === 'parent'
-                  ? 'Username or mobile number'
-                  : loginRole === 'teacher'
-                  ? 'Faculty username or email'
-                  : 'School Admin username'}
+              <label className="block text-[12px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                {loginRole === 'parent' ? 'Mobile / Username' : loginRole === 'teacher' ? 'Email / Username' : 'Username'}
               </label>
-              <input
-                type="text"
-                autoCapitalize="none"
-                autoCorrect="off"
-                value={loginUsername}
-                onChange={(e) => setLoginUsername(e.target.value)}
-                placeholder={
-                  loginRole === 'superadmin'
-                    ? 'Enter superadmin username'
-                    : loginRole === 'parent'
-                    ? 'Enter mobile number or username'
-                    : loginRole === 'teacher'
-                    ? 'Enter faculty email or username'
-                    : 'Enter school admin username'
-                }
-                className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-50/70 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400"
-              />
+              <div className="relative">
+                <FiUser className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type={loginRole === 'parent' ? 'tel' : 'text'}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  placeholder={loginRole === 'parent' ? '9876543210' : loginRole === 'teacher' ? 'teacher@school.com' : 'username'}
+                  className="w-full min-h-[50px] pl-10 pr-4 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-                Password
-              </label>
+              <label className="block text-[12px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Password</label>
               <div className="relative">
+                <FiLock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="w-full min-h-[42px] pl-3.5 pr-10 py-2 rounded-xl bg-slate-50/70 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400"
+                  placeholder="••••••••"
+                  className="w-full min-h-[50px] pl-10 pr-11 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700"
                 >
                   {showPassword ? <FiEyeOff className="w-4 h-4" /> : <FiEye className="w-4 h-4" />}
                 </button>
@@ -2539,11 +2558,90 @@ export default function App() {
 
             <button
               type="submit"
-              className="w-full min-h-[42px] py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/25 transition"
+              className="w-full min-h-[52px] py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-[15px] font-bold shadow-lg shadow-blue-600/30 transition-all duration-150 mt-1"
             >
-              Sign in to Dashboard
+              Sign In
             </button>
           </form>
+
+          {/* Quick Demo Access – collapsible */}
+          <details className="mt-5 group">
+            <summary className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-slate-400 cursor-pointer select-none list-none">
+              <span>⚡ Quick Demo Access</span>
+              <FiChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginRole('superadmin');
+                  setLoginUsername('superadmin');
+                  setLoginPassword('password123');
+                  setActiveRole('superadmin');
+                  setSuperAdminTab('schools');
+                  setIsAuthenticated(true);
+                  setLoginError('');
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold text-center truncate transition touch-press"
+              >
+                Super Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginRole('admin');
+                  const sch = schools[0] || { id: 'school-1' };
+                  setActiveSchoolId(sch.id);
+                  setLoginUsername(sch.adminUsername || 'admin');
+                  setLoginPassword('password123');
+                  setActiveRole('admin');
+                  setAdminTab('overview');
+                  setIsAuthenticated(true);
+                  setLoginError('');
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold text-center truncate transition touch-press"
+              >
+                School Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginRole('teacher');
+                  const tch = teachers[0] || { id: 't1', name: 'Anita Sharma' };
+                  setActiveTeacherId(tch.id);
+                  if (tch.schoolId) setActiveSchoolId(tch.schoolId);
+                  setLoginUsername(tch.username || tch.email || 'anita.sharma');
+                  setLoginPassword('password123');
+                  setActiveRole('teacher');
+                  setTeacherTab('tracker');
+                  setIsAuthenticated(true);
+                  setLoginError('');
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold text-center truncate transition touch-press"
+              >
+                Faculty
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginRole('parent');
+                  const stu = students[0] || { id: 's1', parentMobile: '9840012345' };
+                  setActiveParentMobile(stu.parentMobile || '9840012345');
+                  setSelectedChildId(stu.id);
+                  if (stu.schoolId) setActiveSchoolId(stu.schoolId);
+                  setLoginUsername(stu.parentMobile || '9840012345');
+                  setLoginPassword('password123');
+                  setActiveRole('parent');
+                  setParentBottomTab('homework');
+                  setIsAuthenticated(true);
+                  setLoginError('');
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-semibold text-center truncate transition touch-press"
+              >
+                Parent
+              </button>
+            </div>
+          </details>
         </div>
       </div>
     );
@@ -2726,14 +2824,24 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 md:pl-[248px] flex flex-col min-w-0 h-full overflow-hidden md:overflow-visible">
         {/* Top Utility Header Bar */}
-        <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 mobile-header px-3 sm:px-6 md:px-8 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-20 shrink-0 shadow-2xs">
-          {/* Brand + Search */}
-          <div className="flex items-center gap-2 sm:gap-3 flex-1 max-w-md">
-            <div className="flex md:hidden items-center gap-1.5 shrink-0">
+        <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-6 md:px-8 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-20 shrink-0 shadow-2xs" style={{minHeight: 60}}>
+          {/* Mobile: Logo + School name pill; Desktop: Logo + search */}
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
+            {/* Mobile logo */}
+            <div className="flex md:hidden items-center gap-2 shrink-0 min-w-0">
               <AppLogo size="sm" />
+              <div className="min-w-0">
+                <p className="text-[13px] font-bold text-slate-900 leading-tight truncate max-w-[140px]">
+                  {activeRole === 'superadmin' ? 'Admin Console' : activeSchool?.shortName || activeSchool?.name || 'Homework'}
+                </p>
+                <p className="text-[10px] text-slate-400 leading-tight truncate max-w-[140px]">
+                  {activeRole === 'teacher' ? 'Teacher Portal' : activeRole === 'parent' ? 'Parent Portal' : activeRole === 'admin' ? 'School Admin' : 'Super Admin'}
+                </p>
+              </div>
             </div>
 
-            <div className="relative flex-1">
+            {/* Desktop search */}
+            <div className="relative flex-1 hidden md:block max-w-md">
               <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -2765,13 +2873,18 @@ export default function App() {
                 )}
               </div>
             )}
+            {/* Mobile search button */}
             <button
               type="button"
-              onClick={() => showToast(`${activeSchool.name} (${activeSchool.city}) • Term II Active`)}
-              className="hidden sm:flex w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 items-center justify-center text-slate-500 transition"
-              title="Day Theme Active"
+              onClick={() => setMobileSearchOpen((prev) => !prev)}
+              className={`md:hidden w-9 h-9 rounded-full border flex items-center justify-center transition ${
+                mobileSearchOpen || globalQuery
+                  ? 'border-blue-500 bg-blue-50 text-blue-600'
+                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-500'
+              }`}
+              title="Search"
             >
-              <FiSun className="w-4 h-4" />
+              <FiSearch className="w-4 h-4" />
             </button>
             <button
               type="button"
@@ -2811,32 +2924,65 @@ export default function App() {
           </div>
         </header>
 
-        {/* Incoming Push Banner (In-app Notification Alert) */}
-        {incomingPushBanner && (
-          <div className="bg-gradient-to-r from-blue-600 via-blue-600 to-indigo-700 text-white px-4 py-2.5 shadow-md flex items-center justify-between gap-3 text-xs sm:text-sm sticky top-16 z-20 animate-in slide-in-from-top duration-200">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="p-1 rounded-lg bg-white/20 shrink-0">
-                <FiBellRing className="w-4 h-4 text-white" />
-              </span>
-              <div className="min-w-0">
-                <span className="font-bold mr-1.5">{incomingPushBanner.title}:</span>
-                <span className="text-blue-100 truncate">{incomingPushBanner.body}</span>
-              </div>
+        {/* Expandable Mobile Search Bar */}
+        {mobileSearchOpen && (
+          <div className="md:hidden bg-white border-b border-slate-200/80 px-3 py-2.5 flex items-center gap-2 shrink-0 z-10">
+            <div className="relative flex-1">
+              <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                autoFocus
+                value={globalQuery}
+                onChange={(e) => setGlobalQuery(e.target.value)}
+                placeholder="Search students, classes, homework..."
+                className="w-full h-10 pl-10 pr-9 rounded-xl bg-slate-100 border border-transparent focus:bg-white focus:border-blue-500 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition"
+              />
+              {globalQuery && (
+                <button
+                  type="button"
+                  onClick={() => setGlobalQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                >
+                  <FiX className="w-4 h-4" />
+                </button>
+              )}
             </div>
             <button
               type="button"
-              onClick={() => setIncomingPushBanner(null)}
-              className="text-white/80 hover:text-white p-1 rounded-md hover:bg-white/10 shrink-0"
-              aria-label="Dismiss alert"
+              onClick={() => setMobileSearchOpen(false)}
+              className="px-2.5 py-2 text-xs font-semibold text-slate-500 hover:text-slate-800"
             >
-              <FiX className="w-4 h-4" />
+              Cancel
             </button>
           </div>
         )}
 
-        {/* Global Toast */}
+        {/* Incoming Push Banner — iOS-style toast card */}
+        {incomingPushBanner && (
+          <div className="fixed top-[68px] left-3 right-3 z-50 animate-in slide-in-from-top-2 duration-300 md:left-auto md:right-5 md:w-96">
+            <div className="bg-white rounded-2xl shadow-[0_8px_32px_rgba(15,23,42,0.18)] border border-slate-100 p-3.5 flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 shadow-sm shadow-blue-600/30">
+                <FiBellRing className="w-4.5 h-4.5 text-white" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[13px] font-bold text-slate-900 leading-tight truncate">{incomingPushBanner.title}</p>
+                <p className="text-[12px] text-slate-500 mt-0.5 line-clamp-2 leading-snug">{incomingPushBanner.body}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIncomingPushBanner(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 -mt-0.5 -mr-0.5 transition"
+                aria-label="Dismiss alert"
+              >
+                <FiX className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Global Toast — centered pill */}
         {toastMsg && (
-          <div className="fixed bottom-20 md:bottom-6 right-6 z-50 max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-[13px] font-medium flex items-center gap-2.5">
+          <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-auto max-w-[90vw] bg-slate-900 text-white px-4 py-2.5 rounded-full shadow-lg text-[13px] font-semibold flex items-center gap-2 whitespace-nowrap">
             <FiCheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{toastMsg.text}</span>
           </div>
@@ -3301,28 +3447,24 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Mobile Admin Secondary Pill Strip */}
-                <div className="flex md:hidden items-center gap-1.5 overflow-x-auto pb-1">
+                {/* Mobile Admin Secondary Quick Links (Import CSV & Settings, since main 5 tabs are in bottom nav) */}
+                <div className="flex md:hidden items-center gap-2">
                   {[
-                    { id: 'overview', label: 'Dashboard' },
-                    { id: 'classes', label: 'Classes' },
-                    { id: 'teachers', label: 'Faculty' },
-                    { id: 'students', label: 'Students' },
-                    { id: 'circulars', label: 'Circulars' },
-                    { id: 'csv', label: 'Import CSV' },
-                    { id: 'profile', label: 'Settings' }
+                    { id: 'csv', label: 'Import CSV', icon: <FiUpload className="w-3.5 h-3.5" /> },
+                    { id: 'profile', label: 'School Settings', icon: <FiSliders className="w-3.5 h-3.5" /> }
                   ].map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
                       onClick={() => setAdminTab(tab.id)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition ${
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition active:scale-95 ${
                         adminTab === tab.id
-                          ? 'bg-blue-600 text-white border-blue-600'
-                          : 'bg-white text-slate-600 border-slate-200'
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      {tab.label}
+                      {tab.icon}
+                      <span>{tab.label}</span>
                     </button>
                   ))}
                 </div>
@@ -4479,34 +4621,36 @@ export default function App() {
 
                 {/* TEACHER TRACKER TAB */}
                 {teacherTab === 'tracker' && (
-                  <div className="space-y-4">
+                  <div className="space-y-3.5">
                     {teacherHomeworkList.map((hw) => {
                       const classStudents = students.filter(
                         (s) => s.classSection === hw.classSection
                       );
                       const isExpanded = expandedHwMatrixId === hw.id;
+                      const doneCount = hw.completedByStudents.length;
+                      const totalCount = classStudents.length;
+                      const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
 
                       return (
                         <div
                           key={hw.id}
-                          className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden"
+                          className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)] overflow-hidden"
                         >
-                          <div className="p-5">
+                          <div className="p-4 sm:p-5">
                             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2 text-xs mb-1.5">
-                                  <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 font-semibold">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] mb-2">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/60 font-bold">
                                     {hw.classSection}
                                   </span>
-                                  <span className="font-semibold text-slate-700">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/60 font-bold">
                                     {hw.subject}
                                   </span>
-                                  <span className="text-slate-300">•</span>
-                                  <span className="text-slate-400">
+                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
                                     Due {hw.dueDate}
                                   </span>
                                 </div>
-                                <h3 className="text-base font-bold text-slate-900">
+                                <h3 className="text-[15px] sm:text-base font-bold text-slate-900 leading-snug">
                                   {hw.title}
                                 </h3>
                                 <p className="text-[13px] text-slate-600 mt-1 leading-relaxed">
@@ -4514,10 +4658,10 @@ export default function App() {
                                 </p>
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex items-center gap-2 shrink-0 pt-1 sm:pt-0">
                                 <button
                                   onClick={() => handleSendNudge(hw)}
-                                  className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-[13px] font-semibold text-slate-700"
+                                  className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-95 text-xs font-bold text-slate-700 transition"
                                 >
                                   Send reminder
                                 </button>
@@ -4525,11 +4669,26 @@ export default function App() {
                                   onClick={() =>
                                     setExpandedHwMatrixId(isExpanded ? null : hw.id)
                                   }
-                                  className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] font-semibold"
+                                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition"
                                 >
-                                  {hw.completedByStudents.length}/{classStudents.length} Done
+                                  {doneCount}/{totalCount} Done
                                 </button>
                               </div>
+                            </div>
+
+                            {/* Completion Progress Bar */}
+                            <div className="mt-3.5 pt-3 border-t border-slate-100 flex items-center gap-3">
+                              <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-300 ${
+                                    pct === 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                                  }`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="text-[11px] font-bold text-slate-600 shrink-0">
+                                {pct}% submitted
+                              </span>
                             </div>
                           </div>
 
@@ -5146,7 +5305,7 @@ export default function App() {
                         </p>
                       </div>
                     ) : (
-                      <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
+                      <div className="space-y-3">
                         {filteredHomework.map((hw) => {
                           const isCompleted = hw.completedByStudents.includes(
                             activeChild.id
@@ -5173,37 +5332,52 @@ export default function App() {
                               name: hw.teacher
                             };
 
+                          const subjLower = (hw.subject || '').toLowerCase();
+                          const subjectPillClass = subjLower.includes('math')
+                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200/60'
+                            : subjLower.includes('sci') || subjLower.includes('bio') || subjLower.includes('chem') || subjLower.includes('phy')
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
+                            : subjLower.includes('eng')
+                            ? 'bg-blue-50 text-blue-700 border-blue-200/60'
+                            : subjLower.includes('soc') || subjLower.includes('hist') || subjLower.includes('geo')
+                            ? 'bg-amber-50 text-amber-700 border-amber-200/60'
+                            : subjLower.includes('comp') || subjLower.includes('cs')
+                            ? 'bg-violet-50 text-violet-700 border-violet-200/60'
+                            : 'bg-slate-100 text-slate-700 border-slate-200/60';
+
+                          const isDueToday = (hw.dueDate || '').toLowerCase().includes('today');
+                          const urgencyBorderClass = isCompleted
+                            ? 'border-l-emerald-500 bg-slate-50/70'
+                            : isDueToday
+                            ? 'border-l-amber-500 bg-white'
+                            : 'border-l-blue-500 bg-white';
+
                           return (
                             <div
                               key={hw.id}
-                              className={`p-5 transition ${
-                                isCompleted ? 'bg-slate-50/60' : 'bg-white'
-                              }`}
+                              className={`rounded-2xl border border-slate-200/80 border-l-4 ${urgencyBorderClass} p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all duration-150`}
                             >
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-2 text-xs mb-1.5">
-                                    <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 font-semibold">
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] mb-2">
+                                    <span className={`px-2.5 py-0.5 rounded-full font-bold border ${subjectPillClass}`}>
                                       {hw.subject}
                                     </span>
-                                    <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-                                      <TeacherAvatar teacher={hwTeacherObj} size="sm" />
-                                      <span>{hw.teacher}</span>
-                                    </span>
-                                    <span className="text-slate-300">•</span>
                                     <span
-                                      className={`font-semibold ${
+                                      className={`px-2 py-0.5 rounded-full font-semibold ${
                                         isCompleted
-                                          ? 'text-emerald-600'
-                                          : 'text-amber-600'
+                                          ? 'bg-emerald-50 text-emerald-700'
+                                          : isDueToday
+                                          ? 'bg-amber-50 text-amber-700'
+                                          : 'bg-slate-100 text-slate-600'
                                       }`}
                                     >
-                                      Due {hw.dueDate}
+                                      {isCompleted ? 'Completed' : `Due ${hw.dueDate}`}
                                     </span>
                                   </div>
 
                                   <h3
-                                    className={`text-base font-bold leading-snug ${
+                                    className={`text-[15px] sm:text-base font-bold leading-snug ${
                                       isCompleted
                                         ? 'line-through text-slate-400'
                                         : 'text-slate-900'
@@ -5211,31 +5385,36 @@ export default function App() {
                                   >
                                     {hw.title}
                                   </h3>
+
+                                  <div className="flex items-center gap-1.5 mt-1.5 text-xs text-slate-500 font-medium">
+                                    <TeacherAvatar teacher={hwTeacherObj} size="sm" />
+                                    <span className="truncate">{hw.teacher}</span>
+                                  </div>
                                 </div>
 
                                 <button
                                   onClick={() => handleToggleComplete(hw.id)}
-                                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition shrink-0 ${
+                                  className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all active:scale-95 shrink-0 ${
                                     isCompleted
-                                      ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
-                                      : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm shadow-blue-600/20'
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm shadow-blue-600/25'
                                   }`}
                                 >
                                   {isCompleted ? (
                                     <>
-                                      <FiCheckCircle className="w-3.5 h-3.5" />
+                                      <FiCheckCircle className="w-4 h-4" />
                                       <span>Done</span>
                                     </>
                                   ) : (
                                     <>
-                                      <FiCircle className="w-3.5 h-3.5" />
-                                      <span>Mark done</span>
+                                      <FiCircle className="w-4 h-4" />
+                                      <span>Mark Done</span>
                                     </>
                                   )}
                                 </button>
                               </div>
 
-                              <div className="mt-2.5 text-[13.5px] text-slate-600 leading-relaxed">
+                              <div className="mt-3 text-[13.5px] text-slate-600 leading-relaxed">
                                 {activeLang && (
                                   <div className="flex items-center gap-2 mb-1 text-xs text-slate-400">
                                     <span>
@@ -5265,7 +5444,7 @@ export default function App() {
                                   {hw.voiceNoteDuration && (
                                     <button
                                       onClick={() => handleAudioReadout(hw)}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold"
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold active:scale-95 transition"
                                     >
                                       <FiMic className="w-3.5 h-3.5 text-blue-600" />
                                       <span>
@@ -5283,7 +5462,7 @@ export default function App() {
                                       onClick={() =>
                                         setPreviewAttachment(hw.attachment)
                                       }
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold"
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold active:scale-95 transition"
                                     >
                                       {hw.attachment.type === 'photo' ? (
                                         <FiImage className="w-3.5 h-3.5 text-blue-600" />
@@ -5322,10 +5501,10 @@ export default function App() {
                                 </div>
                               )}
 
-                              <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs text-slate-500">
+                              <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                                 <button
                                   onClick={() => handleCycleTranslation(hw.id)}
-                                  className="inline-flex items-center gap-1.5 hover:text-blue-600 font-semibold"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 hover:text-blue-600 font-semibold transition active:scale-95"
                                 >
                                   <FiGlobe className="w-3.5 h-3.5" />
                                   <span>
@@ -5339,7 +5518,7 @@ export default function App() {
 
                                 <button
                                   onClick={() => handleAudioReadout(hw)}
-                                  className="inline-flex items-center gap-1.5 hover:text-blue-600 font-semibold"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 hover:text-blue-600 font-semibold transition active:scale-95"
                                 >
                                   <FiVolume2 className="w-3.5 h-3.5" />
                                   <span>
@@ -5349,7 +5528,7 @@ export default function App() {
 
                                 <button
                                   onClick={() => setDoubtModalHwId(hw.id)}
-                                  className="inline-flex items-center gap-1.5 hover:text-blue-600 font-semibold"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 hover:text-blue-600 font-semibold transition active:scale-95"
                                 >
                                   <FiMessageSquare className="w-3.5 h-3.5" />
                                   <span>
@@ -5360,7 +5539,7 @@ export default function App() {
 
                                 <button
                                   onClick={() => handleOpenSubmissionModal(hw)}
-                                  className="inline-flex items-center gap-1.5 hover:text-blue-600 font-semibold"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 hover:text-blue-600 font-semibold transition active:scale-95 ml-auto"
                                 >
                                   <FiCamera className="w-3.5 h-3.5" />
                                   <span>Attach photo</span>
@@ -5527,9 +5706,10 @@ export default function App() {
         {/* MOBILE BOTTOM NAVIGATION BAR                              */}
         {/* ========================================================= */}
         <nav
-          className={`md:hidden bg-white/95 backdrop-blur-xl border-t border-slate-200/80 shrink-0 z-30 native-chrome mobile-bottom-nav grid ${
+          className={`md:hidden bg-white/97 backdrop-blur-xl border-t border-slate-200/80 shrink-0 z-30 native-chrome grid pb-safe ${
             activeRole === 'admin' ? 'grid-cols-5' : activeRole === 'superadmin' ? 'grid-cols-3' : 'grid-cols-4'
           }`}
+          style={{minHeight: 68}}
         >
           {(activeRole === 'admin'
             ? [
@@ -5567,12 +5747,12 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => handleSidebarSelect(item.id)}
-                  className="min-h-[56px] py-1 px-1 flex flex-col items-center justify-center gap-0.5 touch-press relative"
+                  className="pt-2 pb-1 px-1 flex flex-col items-center justify-center gap-1 touch-press relative"
                 >
-                  <div className="w-9 h-9 rounded-xl bg-blue-600 active:bg-blue-700 text-white flex items-center justify-center shadow-md shadow-blue-600/30">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-600 active:bg-blue-700 text-white flex items-center justify-center shadow-lg shadow-blue-600/35 -mt-5">
                     {item.icon}
                   </div>
-                  <span className="text-[10px] font-bold text-blue-600 leading-none">
+                  <span className="text-[10px] font-bold text-blue-600 leading-none mt-0.5">
                     {item.label}
                   </span>
                 </button>
@@ -5584,27 +5764,28 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => handleSidebarSelect(item.id)}
-                className={`min-h-[56px] py-1 px-1 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-semibold transition-all duration-150 touch-press relative ${
-                  isActive ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-900'
+                className={`pt-2 pb-1 px-1 flex flex-col items-center justify-center gap-1 transition-all duration-150 active:scale-95 relative ${
+                  isActive ? 'text-blue-600' : 'text-slate-400 hover:text-slate-700'
                 }`}
               >
+                {/* Active pill indicator at top */}
+                {isActive && (
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[3px] rounded-full bg-blue-600" />
+                )}
                 <div
-                  className={`p-1.5 rounded-xl transition-all duration-200 ${
-                    isActive ? 'bg-blue-50 text-blue-600 scale-110 shadow-2xs' : 'text-slate-400'
+                  className={`p-2 rounded-2xl transition-all duration-200 ${
+                    isActive ? 'bg-blue-50 text-blue-600' : 'text-slate-400'
                   }`}
                 >
                   {item.icon}
                 </div>
-                <span className="truncate max-w-[64px] text-center leading-none">
+                <span className="text-[10px] font-bold truncate max-w-[64px] text-center leading-none">
                   {item.label}
                 </span>
                 {item.badge !== undefined && item.badge !== null && item.badge > 0 && (
-                  <span className="absolute top-1 right-2.5 px-1.5 min-w-[16px] h-4 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center shadow-xs pulse-badge">
+                  <span className="absolute top-2 right-2 px-1 min-w-[16px] h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
                     {item.badge}
                   </span>
-                )}
-                {isActive && (
-                  <span className="w-1 h-1 rounded-full bg-blue-600 absolute bottom-1" />
                 )}
               </button>
             );

@@ -6,6 +6,7 @@ export interface AppLogoProps {
   subtitle?: string;
   className?: string;
   iconOnly?: boolean;
+  light?: boolean;
 }
 
 export function AppLogoIcon({ size = 'md', className = '' }: { size?: AppLogoProps['size']; className?: string }) {
@@ -108,6 +109,7 @@ export default function AppLogo({
   subtitle,
   className = '',
   iconOnly = false,
+  light = false,
 }: AppLogoProps) {
   const textSizes = {
     xs: 'text-sm',
@@ -133,11 +135,11 @@ export default function AppLogo({
     <div className={`flex items-center gap-2.5 ${className}`}>
       <AppLogoIcon size={size} />
       <div className="flex flex-col leading-tight select-none">
-        <span className={`font-bold tracking-tight text-slate-900 ${textSizes}`}>
-          Homework<span className="text-blue-600">.</span>
+        <span className={`font-bold tracking-tight ${light ? 'text-white' : 'text-slate-900'} ${textSizes}`}>
+          Homework<span className={light ? 'text-blue-200' : 'text-blue-600'}>.</span>
         </span>
         {subtitle && (
-          <span className={`text-slate-400 font-medium tracking-normal line-clamp-1 ${subTextSizes}`}>
+          <span className={`${light ? 'text-blue-100/90' : 'text-slate-400'} font-medium tracking-normal line-clamp-1 ${subTextSizes}`}>
             {subtitle}
           </span>
         )}
