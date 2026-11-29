@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import AppLogo from './AppLogo';
+import AppLogo, { AppLogoIcon } from './AppLogo';
 import LoginScreen from './LoginScreen';
 import { SchoolLogo, PRESET_SCHOOL_LOGOS } from './SchoolLogo';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase/client';
@@ -2450,6 +2450,32 @@ export default function App() {
       showToast('No valid rows. Use format: Name, Roll, Class, Parent Name, Mobile.', 'error');
     }
   };
+
+  // ============================================================================
+  // INITIAL HYDRATION LOADER (PREVENTS LOGIN FLASH ON REFRESH)
+  // ============================================================================
+  if (!hydrated) {
+    return (
+      <div className="min-h-[100dvh] w-full bg-[#FFF6E8] flex flex-col items-center justify-center p-6 select-none">
+        <style>{GLOBAL_CSS}</style>
+        <div className="relative flex flex-col items-center gap-6">
+          <div className="relative flex items-center justify-center">
+            <div className="absolute -inset-4 rounded-[28px] bg-[#FF7A30]/15 animate-ping" style={{ animationDuration: '1.8s' }} />
+            <div className="absolute -inset-2.5 rounded-[24px] border-2 border-[#E0D8C8] border-t-[#FF7A30] animate-spin" style={{ animationDuration: '1.1s' }} />
+            <div className="relative z-10 rounded-2xl shadow-lg shadow-[#13254B]/10">
+              <AppLogoIcon size="xl" />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#FF7A30] animate-bounce" style={{ animationDelay: '0ms' }} />
+            <span className="w-2 h-2 rounded-full bg-[#5AB0F5] animate-bounce" style={{ animationDelay: '150ms' }} />
+            <span className="w-2 h-2 rounded-full bg-[#34B27B] animate-bounce" style={{ animationDelay: '300ms' }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // ============================================================================
   // SIGN-IN SCREEN (MODERN ILLUSTATED MULTI-SCREEN PARENT & SCHOOL LOGIN)
