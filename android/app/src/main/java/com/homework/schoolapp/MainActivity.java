@@ -12,10 +12,11 @@ public class MainActivity extends BridgeActivity {
         try {
             if (FirebaseApp.getApps(this).isEmpty()) {
                 FirebaseOptions options = new FirebaseOptions.Builder()
-                        .setApiKey("AIzaSyDummyKeyForDevelopment12345678")
-                        .setApplicationId("1:102938475612:android:abcdef1234567890")
-                        .setGcmSenderId("102938475612")
-                        .setProjectId("school-homework-portal")
+                        .setApiKey("AIzaSyBq1XmGEO95ht9Uky2kJ4fsV_dZyAXsmZQ")
+                        .setApplicationId("1:338061880180:android:668bd34febe84a6d7eda21")
+                        .setGcmSenderId("338061880180")
+                        .setProjectId("homework2376")
+                        .setStorageBucket("homework2376.firebasestorage.app")
                         .build();
                 FirebaseApp.initializeApp(this, options);
             }

@@ -1,5 +1,5 @@
 // Firebase Cloud Messaging & Web Push Utilities
-import { getFirebaseApp, isFirebaseConfigured } from "./config";
+import { getFirebaseApp, isFirebaseConfigured, firebaseConfig } from "./config";
 
 export interface PushNotificationPayload {
   title: string;
@@ -72,9 +72,10 @@ export async function requestNotificationPermission(): Promise<{
   granted: boolean;
   token: string | null;
   status: NotificationPermission;
+  error?: string | null;
 }> {
   if (typeof window === "undefined" || !("Notification" in window)) {
-    return { granted: false, token: null, status: "denied" };
+    return { granted: false, token: null, status: "denied", error: "Notifications not supported in this browser." };
   }
 
   try {
@@ -86,7 +87,8 @@ export async function requestNotificationPermission(): Promise<{
     // Register service worker
     const registration = await registerServiceWorker();
 
-    let fcmToken: string | null = null;
+    let fcmToken: string | null = typeof window !== "undefined" ? localStorage.getItem("fcm_token") : null;
+    let tokenError: string | null = null;
 
     // If Firebase is configured and supported, retrieve FCM token
     if (isFirebaseConfigured && registration) {
@@ -97,18 +99,25 @@ export async function requestNotificationPermission(): Promise<{
           const app = getFirebaseApp();
           if (app) {
             const messaging = getMessaging(app);
-            const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
-            fcmToken = await getToken(messaging, {
-              serviceWorkerRegistration: registration,
-              vapidKey: vapidKey || undefined,
-            });
-            if (fcmToken) {
-              localStorage.setItem("fcm_token", fcmToken);
+            const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY?.trim() || undefined;
+            try {
+              const token = await getToken(messaging, {
+                serviceWorkerRegistration: registration,
+                vapidKey,
+              });
+              if (token) {
+                fcmToken = token;
+                localStorage.setItem("fcm_token", token);
+              }
+            } catch (tokenErr: unknown) {
+              const errMsg = tokenErr instanceof Error ? tokenErr.message : String(tokenErr);
+              tokenError = errMsg;
+              console.info("FCM token retrieval notice (may require VAPID key):", errMsg);
             }
           }
         }
       } catch (fcmErr) {
-        console.info("FCM token retrieval using local browser push fallback:", fcmErr);
+        console.info("FCM setup notice:", fcmErr);
       }
     }
 
@@ -116,7 +125,7 @@ export async function requestNotificationPermission(): Promise<{
     playNotificationChime();
     triggerHapticFeedback();
 
-    return { granted: true, token: fcmToken, status: "granted" };
+    return { granted: true, token: fcmToken, status: "granted", error: tokenError };
   } catch (err) {
     console.error("Error requesting notification permission:", err);
     return { granted: false, token: null, status: "denied" };
@@ -129,6 +138,22 @@ export function getNotificationPermissionStatus(): NotificationPermission {
     return "denied";
   }
   return Notification.permission;
+}
+
+// Get stored FCM token if already obtained
+export function getStoredFcmToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("fcm_token");
+}
+
+// Get connected project details for display
+export function getFirebaseProjectDetails() {
+  return {
+    projectId: firebaseConfig.projectId,
+    senderId: firebaseConfig.messagingSenderId,
+    appId: firebaseConfig.appId,
+    isConfigured: isFirebaseConfigured,
+  };
 }
 
 // Send a push notification (works across SW background, native browser API, and in-app toast)
@@ -181,7 +206,7 @@ export async function sendPushNotification(payload: PushNotificationPayload) {
       tag: payload.tag || "homework-notification",
     });
   } catch (err) {
-    console.warn("Direct Notification constructor failed:", err);
+    console.warn("Direct Notification constructor fallback:", err);
   }
 }
 

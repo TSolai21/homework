@@ -54,6 +54,7 @@ import {
   Send as FiSend,
   X as FiX,
   Check as FiCheck,
+  Copy as FiCopy,
   Calendar as FiCalendar,
   Sparkles as FiSparkles,
   Download as FiDownload,
@@ -71,7 +72,8 @@ import {
   requestNotificationPermission,
   sendPushNotification,
   listenToForegroundMessages,
-  registerServiceWorker
+  registerServiceWorker,
+  getStoredFcmToken
 } from '@/lib/firebase/messaging';
 import {
   isNative,
@@ -459,6 +461,8 @@ export default function App() {
   const [pushNotificationStatus, setPushNotificationStatus] = useState('default');
   const [pushModalOpen, setPushModalOpen] = useState(false);
   const [incomingPushBanner, setIncomingPushBanner] = useState(null);
+  const [activeFcmToken, setActiveFcmToken] = useState<string | null>(null);
+  const [tokenCopied, setTokenCopied] = useState(false);
   const [recentNotifications, setRecentNotifications] = useState([
     {
       id: 'init_welcome',
@@ -620,6 +624,8 @@ export default function App() {
       registerServiceWorker();
       if (typeof window !== 'undefined' && 'Notification' in window) {
         setPushNotificationStatus(Notification.permission);
+        const storedTok = getStoredFcmToken();
+        if (storedTok) setActiveFcmToken(storedTok);
       }
     }
 
@@ -667,7 +673,8 @@ export default function App() {
     nativeHaptics.impact('light');
     if (isNative()) {
       const res = await registerNativePush({
-        onToken: (_tok) => {
+        onToken: (tok) => {
+          if (tok) setActiveFcmToken(tok);
           setPushNotificationStatus('granted');
         }
       });
@@ -684,6 +691,9 @@ export default function App() {
 
     const res = await requestNotificationPermission();
     setPushNotificationStatus(res.status);
+    if (res.token) {
+      setActiveFcmToken(res.token);
+    }
     if (res.granted) {
       nativeHaptics.notificationSuccess();
       showToast('Push notifications enabled on this device!');
@@ -5121,10 +5131,27 @@ export default function App() {
               </button>
             </div>
 
+            {/* Firebase Project Info Card */}
+            <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-xs font-bold text-slate-800">Firebase Cloud Messaging</span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
+                  Project: homework2376
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200/50">
+                <span>Sender ID: 338061880180</span>
+                <span className="text-emerald-700 font-medium">Service Worker Active</span>
+              </div>
+            </div>
+
             {/* Current Device Status */}
-            <div className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center justify-between">
+            <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold text-slate-800">Mobile Device Status</p>
+                <p className="text-xs font-bold text-slate-800">Device Push Permission</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   {pushNotificationStatus === 'granted'
                     ? 'Subscribed to real-time school push updates'
@@ -5149,6 +5176,55 @@ export default function App() {
                   : 'Pending'}
               </span>
             </div>
+
+            {/* FCM Token Display & Copy */}
+            {activeFcmToken ? (
+              <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                    <FiCheckCircle className="w-3.5 h-3.5 text-emerald-600" />
+                    Device FCM Push Token
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activeFcmToken && typeof navigator !== 'undefined' && navigator.clipboard) {
+                        navigator.clipboard.writeText(activeFcmToken);
+                        setTokenCopied(true);
+                        setTimeout(() => setTokenCopied(false), 2000);
+                        showToast('FCM Token copied to clipboard!');
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition shadow-2xs"
+                  >
+                    {tokenCopied ? (
+                      <>
+                        <FiCheck className="w-3 h-3" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <FiCopy className="w-3 h-3" /> Copy Token
+                      </>
+                    )}
+                  </button>
+                </div>
+                <div className="p-2 rounded-lg bg-white border border-emerald-200/60 font-mono text-[10px] text-slate-600 break-all select-all max-h-16 overflow-y-auto">
+                  {activeFcmToken}
+                </div>
+                <p className="text-[10px] text-emerald-700">
+                  Use this token in Firebase Console or your server to send targeted push messages to this device.
+                </p>
+              </div>
+            ) : pushNotificationStatus === 'granted' ? (
+              <div className="p-3 rounded-xl border border-blue-100 bg-blue-50/50 text-[11px] text-slate-600 space-y-1">
+                <p className="font-semibold text-slate-700 flex items-center gap-1.5">
+                  <FiCheckCircle className="w-3.5 h-3.5 text-blue-600" /> In-App &amp; System Notifications Active
+                </p>
+                <p className="text-[10.5px] text-slate-500 leading-relaxed">
+                  Audio chimes, vibrations, and system notifications are working. To generate an external server FCM token for web, generate a Web Push Certificate (VAPID key) in Firebase Console under <span className="font-medium text-slate-700">Project Settings &gt; Cloud Messaging</span>.
+                </p>
+              </div>
+            ) : null}
 
             {/* Notification Actions */}
             <div className="space-y-2">

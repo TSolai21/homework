@@ -1,7 +1,50 @@
 // Firebase Messaging Service Worker
 /* eslint-disable no-undef */
 
-self.addEventListener("install", (event) => {
+// Load Firebase compat scripts for background messaging
+importScripts("https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js");
+importScripts("https://www.gstatic.com/firebasejs/10.13.0/firebase-messaging-compat.js");
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBq1XmGEO95ht9Uky2kJ4fsV_dZyAXsmZQ",
+  authDomain: "homework2376.firebaseapp.com",
+  projectId: "homework2376",
+  storageBucket: "homework2376.firebasestorage.app",
+  messagingSenderId: "338061880180",
+  appId: "1:338061880180:web:668bd34febe84a6d7eda21",
+};
+
+// Initialize Firebase in Service Worker
+try {
+  firebase.initializeApp(firebaseConfig);
+  const messaging = firebase.messaging();
+
+  messaging.onBackgroundMessage((payload) => {
+    console.log("[firebase-messaging-sw.js] Background FCM message received:", payload);
+    const title = payload.notification?.title || payload.data?.title || "School Notification";
+    const body = payload.notification?.body || payload.data?.body || "You have an update from school.";
+    const icon = payload.notification?.icon || payload.data?.icon || "/icon.svg";
+    const url = payload.data?.url || "/";
+
+    const options = {
+      body,
+      icon,
+      badge: "/icon.svg",
+      tag: payload.data?.tag || "homework-push",
+      data: { url, ...payload.data },
+      actions: [
+        { action: "open", title: "View Update" },
+        { action: "dismiss", title: "Dismiss" },
+      ],
+    };
+
+    return self.registration.showNotification(title, options);
+  });
+} catch (e) {
+  console.info("[firebase-messaging-sw.js] Firebase compat initialized or skipped:", e);
+}
+
+self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
@@ -9,15 +52,15 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-// Handle incoming background Push messages
+// Fallback listener for standard Web Push events
 self.addEventListener("push", (event) => {
+  if (!event.data) return;
+
   let data = {};
-  if (event.data) {
-    try {
-      data = event.data.json();
-    } catch {
-      data = { body: event.data.text() };
-    }
+  try {
+    data = event.data.json();
+  } catch {
+    data = { body: event.data.text() };
   }
 
   const title = data.notification?.title || data.title || "School Notification";
