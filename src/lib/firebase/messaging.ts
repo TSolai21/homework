@@ -196,13 +196,24 @@ export async function registerDeviceTokenOnServer(
   }
 }
 
-// Show an instant local notification alert (audio chime, vibration, in-app event, and system notification)
+// Show an instant local notification alert (audio chime, vibration, and system notification when backgrounded)
 export function showLocalNotificationAlert(payload: PushNotificationPayload) {
   if (typeof window === "undefined") return;
 
   // Sound + Haptics
   playNotificationChime();
   triggerHapticFeedback();
+
+  // If running inside Capacitor native app, OS system notifications are handled by native FCM
+  const isCapacitorNative = !!(window as any).Capacitor?.isNativePlatform?.();
+  if (isCapacitorNative) {
+    return;
+  }
+
+  // If the browser tab is currently open and visible, the user already sees the in-app banner/toast
+  if (typeof document !== "undefined" && document.visibilityState === "visible") {
+    return;
+  }
 
   // If browser notifications are not granted, return early
   if (!("Notification" in window) || Notification.permission !== "granted") {

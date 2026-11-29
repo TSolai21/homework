@@ -77,7 +77,9 @@ import {
   listenToForegroundMessages,
   registerServiceWorker,
   getStoredFcmToken,
-  registerDeviceTokenOnServer
+  registerDeviceTokenOnServer,
+  playNotificationChime,
+  triggerHapticFeedback
 } from '@/lib/firebase/messaging';
 import {
   isNative,
@@ -582,7 +584,8 @@ export default function App() {
         }
         return ctx.parentClassSections.some((cls) => item.audience.includes(cls));
       }
-      return true;
+      // Staff (teachers/admins) do NOT receive alerts for general/parent circulars
+      return false;
     }
 
     // 4. Homework classification
@@ -628,7 +631,7 @@ export default function App() {
       handledAlertsRef.current.delete(first);
     }
 
-    // Display banner
+    // Display banner in-app
     setIncomingPushBanner({
       title: alertPayload.title,
       body: alertPayload.body,
@@ -649,13 +652,21 @@ export default function App() {
       ...prev.slice(0, 9)
     ]);
 
-    // Play chime, haptics and trigger system notification
-    showLocalNotificationAlert({
-      title: alertPayload.title,
-      body: alertPayload.body,
-      tag: alertPayload.tag,
-      url: alertPayload.url || '/'
-    });
+    // Play chime and haptics
+    playNotificationChime();
+    triggerHapticFeedback();
+
+    // Show OS system notification ONLY if:
+    // 1) Not running in Capacitor native app (FCM already handles native system notifications)
+    // 2) Browser document is hidden (user is in another browser tab)
+    if (!isNative() && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      showLocalNotificationAlert({
+        title: alertPayload.title,
+        body: alertPayload.body,
+        tag: alertPayload.tag,
+        url: alertPayload.url || '/'
+      });
+    }
 
     setTimeout(() => {
       setIncomingPushBanner((curr) => (curr?.title === alertPayload.title ? null : curr));
@@ -875,7 +886,7 @@ export default function App() {
             const alertTitle = `School Circular: ${newNotice.title || 'New Announcement'}`;
             const alertBody = newNotice.body ? newNotice.body.slice(0, 110) : 'A new circular has been published.';
             triggerClassifiedAlert('notice', newNotice, {
-              title: `${alertTitle} 🔔`,
+              title: alertTitle,
               body: alertBody,
               tag: `notice-${newNotice.id}`,
               url: '/'
@@ -901,7 +912,7 @@ export default function App() {
               const alertTitle = `New Homework: ${newHw.subject || 'Assignment'} (${newHw.classSection})`;
               const alertBody = `${newHw.title || 'Check tasks'} • Due: ${newHw.dueDate || 'Soon'}`;
               triggerClassifiedAlert('homework', newHw, {
-                title: `${alertTitle} 📚`,
+                title: alertTitle,
                 body: alertBody,
                 tag: `hw-${newHw.id}`,
                 url: '/'
@@ -937,7 +948,7 @@ export default function App() {
               ? `Teacher Reply from ${newMsg.senderName}`
               : `Parent Doubt on ${hwId}`;
             triggerClassifiedAlert('doubt', { ...newMsg, homeworkId: hwId }, {
-              title: `${alertTitle} 💬`,
+              title: alertTitle,
               body: newMsg.text,
               tag: `doubt-${raw.id}`,
               url: '/'
@@ -975,7 +986,7 @@ export default function App() {
               const alertTitle = `School Circular: ${newest.title || 'New Announcement'}`;
               const alertBody = newest.body ? newest.body.slice(0, 110) : 'A new circular has been published.';
               triggerClassifiedAlert('notice', newest, {
-                title: `${alertTitle} 🔔`,
+                title: alertTitle,
                 body: alertBody,
                 tag: `notice-${newest.id}`,
                 url: '/'
@@ -1002,7 +1013,7 @@ export default function App() {
               const alertTitle = `New Homework: ${newest.subject || 'Assignment'} (${newest.classSection})`;
               const alertBody = `${newest.title || 'Check tasks'} • Due: ${newest.dueDate || 'Soon'}`;
               triggerClassifiedAlert('homework', newest, {
-                title: `${alertTitle} 📚`,
+                title: alertTitle,
                 body: alertBody,
                 tag: `hw-${newest.id}`,
                 url: '/'
@@ -2363,7 +2374,7 @@ export default function App() {
     sendPushNotification(
       {
         title: `School Circular: ${created.title}`,
-        body: `${activeSchool.shortName || activeSchool.name}: ${created.body.slice(0, 90)}...`,
+        body: created.body.slice(0, 110),
         tag: `notice-${created.id}`,
         data: { type: 'notice', noticeId: created.id, audience: created.audience, schoolId: created.schoolId }
       },
@@ -2715,7 +2726,7 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 md:pl-[248px] flex flex-col min-w-0 h-full overflow-hidden md:overflow-visible">
         {/* Top Utility Header Bar */}
-        <header className="w-full bg-white/90 backdrop-blur-xs border-b border-slate-200/80 h-16 px-3 sm:px-6 md:px-8 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-20 shrink-0">
+        <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 mobile-header px-3 sm:px-6 md:px-8 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-20 shrink-0 shadow-2xs">
           {/* Brand + Search */}
           <div className="flex items-center gap-2 sm:gap-3 flex-1 max-w-md">
             <div className="flex md:hidden items-center gap-1.5 shrink-0">
@@ -5516,63 +5527,84 @@ export default function App() {
         {/* MOBILE BOTTOM NAVIGATION BAR                              */}
         {/* ========================================================= */}
         <nav
-          style={{ paddingBottom: 'max(0.4rem, env(safe-area-inset-bottom))' }}
-          className={`md:hidden bg-white/95 backdrop-blur-md border-t border-slate-200/90 shrink-0 z-30 native-chrome grid ${
+          className={`md:hidden bg-white/95 backdrop-blur-xl border-t border-slate-200/80 shrink-0 z-30 native-chrome mobile-bottom-nav grid ${
             activeRole === 'admin' ? 'grid-cols-5' : activeRole === 'superadmin' ? 'grid-cols-3' : 'grid-cols-4'
           }`}
         >
           {(activeRole === 'admin'
             ? [
-                { id: 'overview', label: 'Dashboard', icon: <FiDashboard className="w-4 h-4" /> },
-                { id: 'classes', label: 'Classes', badge: schoolClasses.length, icon: <FiLayers className="w-4 h-4" /> },
-                { id: 'teachers', label: 'Faculty', badge: schoolTeachers.length, icon: <FiAward className="w-4 h-4" /> },
-                { id: 'students', label: 'Students', badge: schoolStudents.length, icon: <FiUsers className="w-4 h-4" /> },
-                { id: 'circulars', label: 'Circulars', badge: schoolNotices.length, icon: <FiMegaphone className="w-4 h-4" /> }
+                { id: 'overview', label: 'Dashboard', icon: <FiDashboard className="w-5 h-5" /> },
+                { id: 'classes', label: 'Classes', badge: schoolClasses.length, icon: <FiLayers className="w-5 h-5" /> },
+                { id: 'teachers', label: 'Faculty', badge: schoolTeachers.length, icon: <FiAward className="w-5 h-5" /> },
+                { id: 'students', label: 'Students', badge: schoolStudents.length, icon: <FiUsers className="w-5 h-5" /> },
+                { id: 'circulars', label: 'Circulars', badge: schoolNotices.length, icon: <FiMegaphone className="w-5 h-5" /> }
               ]
             : activeRole === 'superadmin'
             ? [
-                { id: 'schools', label: 'Campuses', badge: schools.length, icon: <FiBuilding className="w-4 h-4" /> },
-                { id: 'analytics', label: 'Analytics', icon: <FiDashboard className="w-4 h-4" /> },
-                { id: 'settings', label: 'Platform', icon: <FiSliders className="w-4 h-4" /> }
+                { id: 'schools', label: 'Campuses', badge: schools.length, icon: <FiBuilding className="w-5 h-5" /> },
+                { id: 'analytics', label: 'Analytics', icon: <FiDashboard className="w-5 h-5" /> },
+                { id: 'settings', label: 'Platform', icon: <FiSliders className="w-5 h-5" /> }
               ]
             : activeRole === 'teacher'
             ? [
-                { id: 'tracker', label: 'Tracker', badge: teacherHomeworkList.length, icon: <FiDashboard className="w-4 h-4" /> },
-                { id: 'post', label: 'Post HW', icon: <FiPlus className="w-4 h-4" /> },
-                { id: 'doubts', label: 'Doubts', badge: totalPendingDoubtsCount || null, icon: <FiMessageSquare className="w-4 h-4" /> },
-                { id: 'profile', label: 'Profile', icon: <FiUser className="w-4 h-4" /> }
+                { id: 'tracker', label: 'Tracker', badge: teacherHomeworkList.length, icon: <FiDashboard className="w-5 h-5" /> },
+                { id: 'post', label: 'Post HW', isAction: true, icon: <FiPlus className="w-5 h-5" /> },
+                { id: 'doubts', label: 'Doubts', badge: totalPendingDoubtsCount || null, icon: <FiMessageSquare className="w-5 h-5" /> },
+                { id: 'profile', label: 'Profile', icon: <FiUser className="w-5 h-5" /> }
               ]
             : [
-                { id: 'homework', label: 'Tasks', icon: <FiDashboard className="w-4 h-4" /> },
-                { id: 'progress', label: 'Progress', icon: <FiBarChart2 className="w-4 h-4" /> },
-                { id: 'notices', label: 'Circulars', badge: schoolNotices.length, icon: <FiMegaphone className="w-4 h-4" /> },
-                { id: 'profile', label: 'Account', icon: <FiUser className="w-4 h-4" /> }
+                { id: 'homework', label: 'Tasks', icon: <FiDashboard className="w-5 h-5" /> },
+                { id: 'progress', label: 'Progress', icon: <FiBarChart2 className="w-5 h-5" /> },
+                { id: 'notices', label: 'Circulars', badge: schoolNotices.length, icon: <FiMegaphone className="w-5 h-5" /> },
+                { id: 'profile', label: 'Account', icon: <FiUser className="w-5 h-5" /> }
               ]
           ).map((item) => {
             const isActive = currentNavId === item.id;
+
+            if (item.isAction) {
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSidebarSelect(item.id)}
+                  className="min-h-[56px] py-1 px-1 flex flex-col items-center justify-center gap-0.5 touch-press relative"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-blue-600 active:bg-blue-700 text-white flex items-center justify-center shadow-md shadow-blue-600/30">
+                    {item.icon}
+                  </div>
+                  <span className="text-[10px] font-bold text-blue-600 leading-none">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            }
+
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleSidebarSelect(item.id)}
-                className={`min-h-[52px] py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 text-[10px] sm:text-[11px] font-semibold transition-transform active:scale-95 duration-100 touch-press relative ${
+                className={`min-h-[56px] py-1 px-1 flex flex-col items-center justify-center gap-1 text-[10px] sm:text-[11px] font-semibold transition-all duration-150 touch-press relative ${
                   isActive ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 <div
-                  className={`p-1 rounded-lg transition ${
-                    isActive ? 'bg-blue-50 text-blue-600 scale-105' : 'text-slate-500'
+                  className={`p-1.5 rounded-xl transition-all duration-200 ${
+                    isActive ? 'bg-blue-50 text-blue-600 scale-110 shadow-2xs' : 'text-slate-400'
                   }`}
                 >
                   {item.icon}
                 </div>
-                <span className="truncate max-w-[62px] text-center leading-none">
+                <span className="truncate max-w-[64px] text-center leading-none">
                   {item.label}
                 </span>
                 {item.badge !== undefined && item.badge !== null && item.badge > 0 && (
-                  <span className="absolute top-1 right-2 px-1 min-w-[14px] h-3.5 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
+                  <span className="absolute top-1 right-2.5 px-1.5 min-w-[16px] h-4 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center shadow-xs pulse-badge">
                     {item.badge}
                   </span>
+                )}
+                {isActive && (
+                  <span className="w-1 h-1 rounded-full bg-blue-600 absolute bottom-1" />
                 )}
               </button>
             );

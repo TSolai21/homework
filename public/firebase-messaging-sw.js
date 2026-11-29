@@ -14,11 +14,27 @@ const firebaseConfig = {
   appId: "1:338061880180:web:668bd34febe84a6d7eda21",
 };
 
+// Deduplication cache: drops duplicate notifications within an 8-second window
+const handledNotificationTags = new Map();
+function shouldDisplayNotification(tag) {
+  if (!tag) return true;
+  const now = Date.now();
+  if (handledNotificationTags.has(tag) && now - handledNotificationTags.get(tag) < 8000) {
+    return false;
+  }
+  handledNotificationTags.set(tag, now);
+  if (handledNotificationTags.size > 150) {
+    const oldest = handledNotificationTags.keys().next().value;
+    handledNotificationTags.delete(oldest);
+  }
+  return true;
+}
+
 // Track local device token to suppress self-notifications
 let localFcmToken = "";
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SET_LOCAL_TOKEN") {
-    localFcmToken = event.data.token || "";
+    localFcmToken = (event.data.token || "").trim();
   }
 });
 
@@ -29,9 +45,15 @@ try {
 
   messaging.onBackgroundMessage((payload) => {
     console.log("[firebase-messaging-sw.js] Background FCM message received:", payload);
-    // Suppress notification if authored by this device
-    if (payload.data?.senderToken && localFcmToken && payload.data.senderToken === localFcmToken) {
+    const senderToken = (payload.data?.senderToken || "").trim();
+    if (senderToken && localFcmToken && senderToken === localFcmToken) {
       console.log("[firebase-messaging-sw.js] Suppressing self-notification on author device.");
+      return;
+    }
+
+    const tag = payload.data?.tag || "homework-push";
+    if (!shouldDisplayNotification(tag)) {
+      console.log("[firebase-messaging-sw.js] Suppressing duplicate background push for tag:", tag);
       return;
     }
 
@@ -44,9 +66,9 @@ try {
       body,
       icon,
       badge: "/icon.svg",
-      tag: payload.data?.tag || "homework-push",
+      tag,
       data: { url, ...payload.data },
-      requireInteraction: true, // Display on lock screen and stay until dismissed
+      requireInteraction: true,
       vibrate: [200, 100, 200],
       actions: [
         { action: "open", title: "View Update" },
@@ -79,17 +101,22 @@ self.addEventListener("push", (event) => {
     data = { body: event.data.text() };
   }
 
-  const title = data.notification?.title || data.title || "School Notification";
-  const body = data.notification?.body || data.body || "You have an update from school.";
-  const icon = data.notification?.icon || data.icon || "/icon.svg";
-  const tag = data.tag || "school-push";
-  const url = data.data?.url || data.url || "/";
-  const senderToken = data.data?.senderToken || data.senderToken;
-
+  const senderToken = (data.data?.senderToken || data.senderToken || "").trim();
   if (senderToken && localFcmToken && senderToken === localFcmToken) {
     console.log("[firebase-messaging-sw.js] Suppressing push self-notification on author device.");
     return;
   }
+
+  const tag = data.tag || data.data?.tag || "school-push";
+  if (!shouldDisplayNotification(tag)) {
+    console.log("[firebase-messaging-sw.js] Suppressing duplicate push event for tag:", tag);
+    return;
+  }
+
+  const title = data.notification?.title || data.title || "School Notification";
+  const body = data.notification?.body || data.body || "You have an update from school.";
+  const icon = data.notification?.icon || data.icon || "/icon.svg";
+  const url = data.data?.url || data.url || "/";
 
   const options = {
     body,

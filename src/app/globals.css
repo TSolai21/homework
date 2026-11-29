@@ -36,6 +36,17 @@ html, body {
   margin-bottom: env(safe-area-inset-bottom);
 }
 
+/* Mobile Sticky Header with Native Top Safe Inset */
+.mobile-header {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+/* Mobile Bottom Docked Navigation Bar */
+.mobile-bottom-nav {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.06);
+}
+
 /* Smooth Touch Scrolling with native momentum */
 .touch-scroll {
   -webkit-overflow-scrolling: touch;
@@ -47,12 +58,12 @@ html, body {
   transition: transform 0.12s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.12s;
 }
 .touch-press:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
   opacity: 0.9;
 }
 
 .touch-card {
-  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s;
+  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s, border-color 0.15s;
 }
 .touch-card:active {
   transform: scale(0.985);
@@ -82,4 +93,14 @@ html, body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Pulse animation for active badges */
+@keyframes pulseSubtle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.06); }
+}
+
+.pulse-badge {
+  animation: pulseSubtle 2s ease-in-out infinite;
 }

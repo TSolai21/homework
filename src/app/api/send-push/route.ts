@@ -46,6 +46,7 @@ export async function POST(req: NextRequest) {
           priority: 'max' as const, // Heads-up banner & lock screen waking
           defaultSound: true,
           defaultVibrateTimings: true,
+          tag, // Crucial: collapses duplicates into a single notification on Android
         },
       },
       apns: {
@@ -84,35 +85,37 @@ export async function POST(req: NextRequest) {
 
     const results: any[] = [];
 
-    // 1. Send to FCM Topic (delivers to all phones subscribed to topic)
-    try {
-      const topicResponse = await messaging.send({
-        ...payload,
-        topic,
-      });
-      results.push({ target: `topic:${topic}`, messageId: topicResponse });
-      console.log(`[API send-push] Successfully sent to topic ${topic}:`, topicResponse);
-    } catch (err: any) {
-      console.warn(`[API send-push] Error sending to topic ${topic}:`, err.message);
-    }
-
-    // 2. Also send directly to specific token if passed or all registered tokens (excluding author)
-    const rawTokens = token ? [token] : getRegisteredTokens();
-    const tokensToSend = rawTokens.filter((t) => t && t !== senderToken);
-    if (tokensToSend.length > 0) {
+    // 1. If targeted to a specific device token, send directly
+    if (token) {
       try {
-        const multicastResponse = await messaging.sendEachForMulticast({
+        const tokenResponse = await messaging.send({
           ...payload,
-          tokens: tokensToSend,
+          token,
         });
-        results.push({
-          target: 'registered_tokens',
-          successCount: multicastResponse.successCount,
-          failureCount: multicastResponse.failureCount,
-        });
-        console.log('[API send-push] Multicast sent:', multicastResponse.successCount, 'successes');
+        results.push({ target: `token:${token}`, messageId: tokenResponse });
+        console.log(`[API send-push] Sent to token:`, tokenResponse);
       } catch (err: any) {
-        console.warn('[API send-push] Multicast error:', err.message);
+        console.warn(`[API send-push] Error sending to token:`, err.message);
+      }
+    } else {
+      // 2. Broadcast to topic(s)
+      const topicsToBroadcast = [topic];
+      if (topic === 'topic_parents') {
+        // Broadcast to all_parents as well for compatibility with earlier registered parent tokens
+        topicsToBroadcast.push('all_parents');
+      }
+
+      for (const t of topicsToBroadcast) {
+        try {
+          const topicResponse = await messaging.send({
+            ...payload,
+            topic: t,
+          });
+          results.push({ target: `topic:${t}`, messageId: topicResponse });
+          console.log(`[API send-push] Successfully sent to topic ${t}:`, topicResponse);
+        } catch (err: any) {
+          console.warn(`[API send-push] Error sending to topic ${t}:`, err.message);
+        }
       }
     }
 
