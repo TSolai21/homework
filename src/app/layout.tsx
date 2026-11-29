@@ -14,6 +14,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://homework-sk.vercel.app"),
   title: "Homework - School Management System",
   description: "Next-gen school homework and parent-teacher communication portal",
   manifest: "/manifest.json",
