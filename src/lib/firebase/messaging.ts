@@ -160,13 +160,36 @@ export function getFirebaseProjectDetails() {
 }
 
 // Register device token on server for remote FCM cross-device pushes
-export async function registerDeviceTokenOnServer(token: string) {
+export async function registerDeviceTokenOnServer(
+  token: string,
+  meta?: {
+    role?: string;
+    schoolId?: string;
+    classSections?: string[];
+    teacherId?: string;
+  }
+) {
   if (!token || typeof window === 'undefined') return;
+
+  // Sync token to service worker to suppress self-notifications
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.controller.postMessage({
+      type: 'SET_LOCAL_TOKEN',
+      token,
+    });
+  }
+
   try {
     await fetch('/api/register-device', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({
+        token,
+        role: meta?.role || 'parent',
+        schoolId: meta?.schoolId || '',
+        classSections: meta?.classSections || [],
+        teacherId: meta?.teacherId || '',
+      }),
     });
   } catch (err) {
     console.info('Token registration on server notice:', err);
@@ -180,13 +203,6 @@ export function showLocalNotificationAlert(payload: PushNotificationPayload) {
   // Sound + Haptics
   playNotificationChime();
   triggerHapticFeedback();
-
-  // Custom in-app event for active UI components
-  window.dispatchEvent(
-    new CustomEvent("app-push-notification", {
-      detail: payload,
-    })
-  );
 
   // If browser notifications are not granted, return early
   if (!("Notification" in window) || Notification.permission !== "granted") {
@@ -230,13 +246,28 @@ export function showLocalNotificationAlert(payload: PushNotificationPayload) {
 // Send a push notification (works across SW background, native browser API, in-app toast, AND server FCM dispatch)
 export async function sendPushNotification(
   payload: PushNotificationPayload,
-  options?: { skipLocalAlert?: boolean; topic?: string }
+  options?: {
+    skipLocalAlert?: boolean;
+    topic?: string;
+    senderToken?: string;
+    senderId?: string;
+  }
 ) {
   if (typeof window === "undefined") return;
 
   // If not skipping local alert, display on this device
   if (!options?.skipLocalAlert) {
     showLocalNotificationAlert(payload);
+  }
+
+  const currentToken = options?.senderToken || getStoredFcmToken() || '';
+
+  // Inform service worker about current local token so it can suppress background self-alerts
+  if (currentToken && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.controller.postMessage({
+      type: 'SET_LOCAL_TOKEN',
+      token: currentToken,
+    });
   }
 
   // Dispatch to Next.js server push route to trigger real Firebase Cloud Messaging across all mobile devices
@@ -249,7 +280,9 @@ export async function sendPushNotification(
         body: payload.body,
         tag: payload.tag || 'homework-alert',
         url: payload.url || '/',
-        topic: options?.topic || 'all_parents',
+        topic: options?.topic || 'topic_parents',
+        senderToken: currentToken,
+        senderId: options?.senderId || '',
       }),
     }).catch(() => {});
   } catch {
@@ -262,15 +295,6 @@ export async function listenToForegroundMessages(
   callback: (payload: PushNotificationPayload) => void
 ) {
   if (typeof window === "undefined") return () => {};
-
-  // Listen to custom window notifications
-  const handleCustomEvent = (e: Event) => {
-    const customEvt = e as CustomEvent<PushNotificationPayload>;
-    if (customEvt.detail) {
-      callback(customEvt.detail);
-    }
-  };
-  window.addEventListener("app-push-notification", handleCustomEvent);
 
   let unsubscribeFCM: (() => void) | null = null;
 
@@ -285,14 +309,19 @@ export async function listenToForegroundMessages(
           unsubscribeFCM = onMessage(messaging, (message) => {
             const notification = message.notification;
             if (notification) {
+              const currentToken = getStoredFcmToken();
+              // Suppress if authored by this device
+              if (message.data?.senderToken && currentToken && message.data.senderToken === currentToken) {
+                return;
+              }
               const payload: PushNotificationPayload = {
                 title: notification.title || "School Notification",
                 body: notification.body || "",
                 icon: notification.icon || "/icon.svg",
                 data: message.data,
+                tag: message.data?.tag || "fcm-push",
               };
               callback(payload);
-              sendPushNotification(payload);
             }
           });
         }
@@ -303,7 +332,6 @@ export async function listenToForegroundMessages(
   }
 
   return () => {
-    window.removeEventListener("app-push-notification", handleCustomEvent);
     if (unsubscribeFCM) {
       unsubscribeFCM();
     }

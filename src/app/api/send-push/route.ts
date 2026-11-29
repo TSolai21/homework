@@ -9,8 +9,10 @@ export async function POST(req: NextRequest) {
     const messageBody = body?.body || 'You have a new update from school.';
     const tag = body?.tag || 'school-alert';
     const url = body?.url || '/';
-    const topic = body?.topic || 'all_parents';
+    const topic = body?.topic || 'topic_parents';
     const token = body?.token;
+    const senderToken = body?.senderToken?.trim() || '';
+    const senderId = body?.senderId?.trim() || '';
 
     const messaging = getAdminMessaging();
     if (!messaging) {
@@ -29,6 +31,8 @@ export async function POST(req: NextRequest) {
       data: {
         tag,
         url,
+        senderToken,
+        senderId,
         time: new Date().toISOString(),
       },
       android: {
@@ -92,8 +96,9 @@ export async function POST(req: NextRequest) {
       console.warn(`[API send-push] Error sending to topic ${topic}:`, err.message);
     }
 
-    // 2. Also send directly to specific token if passed or all registered tokens
-    const tokensToSend = token ? [token] : getRegisteredTokens();
+    // 2. Also send directly to specific token if passed or all registered tokens (excluding author)
+    const rawTokens = token ? [token] : getRegisteredTokens();
+    const tokensToSend = rawTokens.filter((t) => t && t !== senderToken);
     if (tokensToSend.length > 0) {
       try {
         const multicastResponse = await messaging.sendEachForMulticast({

@@ -14,6 +14,14 @@ const firebaseConfig = {
   appId: "1:338061880180:web:668bd34febe84a6d7eda21",
 };
 
+// Track local device token to suppress self-notifications
+let localFcmToken = "";
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SET_LOCAL_TOKEN") {
+    localFcmToken = event.data.token || "";
+  }
+});
+
 // Initialize Firebase in Service Worker
 try {
   firebase.initializeApp(firebaseConfig);
@@ -21,6 +29,12 @@ try {
 
   messaging.onBackgroundMessage((payload) => {
     console.log("[firebase-messaging-sw.js] Background FCM message received:", payload);
+    // Suppress notification if authored by this device
+    if (payload.data?.senderToken && localFcmToken && payload.data.senderToken === localFcmToken) {
+      console.log("[firebase-messaging-sw.js] Suppressing self-notification on author device.");
+      return;
+    }
+
     const title = payload.notification?.title || payload.data?.title || "School Notification";
     const body = payload.notification?.body || payload.data?.body || "You have an update from school.";
     const icon = payload.notification?.icon || payload.data?.icon || "/icon.svg";
@@ -70,6 +84,12 @@ self.addEventListener("push", (event) => {
   const icon = data.notification?.icon || data.icon || "/icon.svg";
   const tag = data.tag || "school-push";
   const url = data.data?.url || data.url || "/";
+  const senderToken = data.data?.senderToken || data.senderToken;
+
+  if (senderToken && localFcmToken && senderToken === localFcmToken) {
+    console.log("[firebase-messaging-sw.js] Suppressing push self-notification on author device.");
+    return;
+  }
 
   const options = {
     body,

@@ -532,7 +532,7 @@ export default function App() {
     }
   ]);
 
-  // Keep userContextRef synchronized for strict background role classification
+  // Keep userContextRef and server device topics synchronized for strict background role classification
   useEffect(() => {
     const parentClassSections = activeParentMobile
       ? students.filter((s) => s.parentMobile === activeParentMobile).map((s) => s.classSection).filter(Boolean)
@@ -545,7 +545,16 @@ export default function App() {
       activeParentMobile,
       parentClassSections
     };
-  }, [isAuthenticated, activeRole, activeSchoolId, activeTeacherId, activeParentMobile, students]);
+
+    if (activeFcmToken) {
+      registerDeviceTokenOnServer(activeFcmToken, {
+        role: isAuthenticated ? activeRole : 'guest',
+        schoolId: activeSchoolId,
+        classSections: parentClassSections,
+        teacherId: activeTeacherId,
+      });
+    }
+  }, [isAuthenticated, activeRole, activeSchoolId, activeTeacherId, activeParentMobile, students, activeFcmToken]);
 
   // Strict role classification check to prevent irrelevant alerts
   const shouldNotifyFor = (type, item) => {
@@ -792,22 +801,21 @@ export default function App() {
           if (tok) registerDeviceTokenOnServer(tok);
         },
         onNotification: (notif) => {
-          nativeHaptics.notificationSuccess();
-          setIncomingPushBanner({
-            title: notif.title,
-            body: notif.body,
-            time: 'Just now'
-          });
-          showToast(`🔔 ${notif.title}`);
-          setRecentNotifications((prev) => [
+          const itemTag = notif.id || notif.data?.tag || '';
+          const itemId = notif.data?.noticeId || notif.data?.hwId || '';
+          if (itemTag && handledAlertsRef.current.has(itemTag)) return;
+          if (itemId && locallyCreatedIdsRef.current.has(itemId)) return;
+
+          triggerClassifiedAlert(
+            notif.data?.type || 'notice',
+            { id: itemId, ...notif.data },
             {
-              id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
               title: notif.title,
               body: notif.body,
-              time: 'Just now'
-            },
-            ...prev.slice(0, 9)
-          ]);
+              tag: itemTag || `native_${Date.now()}`,
+              url: notif.data?.url || '/'
+            }
+          );
         }
       });
       setPushNotificationStatus('granted');
@@ -823,32 +831,23 @@ export default function App() {
       }
     }
 
-    // Foreground Custom Event Push Listener
+    // Foreground FCM Push Listener (Strictly deduplicated & filtered)
     const cleanupWebMsg = listenToForegroundMessages((payload) => {
-      nativeHaptics.notificationSuccess();
-      setIncomingPushBanner({
-        title: payload.title,
-        body: payload.body,
-        time: 'Just now'
-      });
-      showToast(`🔔 ${payload.title}`);
-      setRecentNotifications((prev) => {
-        if (prev.length > 0 && prev[0].title === payload.title && prev[0].body === payload.body) {
-          return prev;
+      const itemTag = payload.tag || payload.data?.tag || '';
+      const itemId = payload.data?.noticeId || payload.data?.hwId || payload.data?.id || '';
+      if (itemTag && handledAlertsRef.current.has(itemTag)) return;
+      if (itemId && locallyCreatedIdsRef.current.has(itemId)) return;
+
+      triggerClassifiedAlert(
+        payload.data?.type || 'notice',
+        { id: itemId, ...payload.data },
+        {
+          title: payload.title,
+          body: payload.body,
+          tag: itemTag || `fcm_${Date.now()}`,
+          url: payload.data?.url || '/'
         }
-        return [
-          {
-            id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-            title: payload.title,
-            body: payload.body,
-            time: 'Just now'
-          },
-          ...prev.slice(0, 9)
-        ];
-      });
-      setTimeout(() => {
-        setIncomingPushBanner((curr) => (curr?.title === payload.title ? null : curr));
-      }, 7000);
+      );
     });
 
     // Supabase Real-time Database Channel (Listens to Circulars, Homework & Doubts across ALL devices)
@@ -1525,6 +1524,10 @@ export default function App() {
     dbAddDoubtMessage(doubtModalHwId, newMsg);
     setDoubtDraft('');
     showToast('Question sent to subject teacher.');
+    const targetHw = homeworkList.find((h) => h.id === doubtModalHwId);
+    const targetTeacherTopic = targetHw?.teacherId
+      ? 'teacher_' + targetHw.teacherId.replace(/[^a-zA-Z0-9]/g, '_')
+      : 'topic_teachers';
     sendPushNotification(
       {
         title: `Parent Doubt • ${activeParentAccount.parentName}`,
@@ -1532,7 +1535,12 @@ export default function App() {
         tag: `doubt-${newMsg.id}`,
         data: { type: 'doubt', hwId: doubtModalHwId, sender: 'parent' }
       },
-      { skipLocalAlert: true, topic: 'all_parents' }
+      {
+        skipLocalAlert: true,
+        topic: targetTeacherTopic,
+        senderId: activeParentMobile || 'parent',
+        senderToken: activeFcmToken || ''
+      }
     );
   };
 
@@ -1691,6 +1699,7 @@ export default function App() {
     setExpandedHwMatrixId(created.id);
     setTeacherTab('tracker');
     showToast(`Homework published to ${newHwClass}.`);
+    const cleanClassTopic = 'class_' + (newHwClass || '').replace(/[^a-zA-Z0-9]/g, '_');
     sendPushNotification(
       {
         title: `New Homework: ${newHwSubject} (${newHwClass})`,
@@ -1698,7 +1707,12 @@ export default function App() {
         tag: `hw-${created.id}`,
         data: { type: 'homework', hwId: created.id, classSection: newHwClass, schoolId: created.schoolId }
       },
-      { skipLocalAlert: true, topic: 'all_parents' }
+      {
+        skipLocalAlert: true,
+        topic: cleanClassTopic,
+        senderId: activeTeacherId || 'teacher',
+        senderToken: activeFcmToken || ''
+      }
     );
   };
 
@@ -1805,7 +1819,12 @@ export default function App() {
         tag: `doubt-${reply.id}`,
         data: { type: 'doubt_reply', hwId, sender: 'teacher' }
       },
-      { skipLocalAlert: true, topic: 'all_parents' }
+      {
+        skipLocalAlert: true,
+        topic: 'topic_parents',
+        senderId: activeTeacherId || 'teacher',
+        senderToken: activeFcmToken || ''
+      }
     );
   };
 
@@ -2348,7 +2367,12 @@ export default function App() {
         tag: `notice-${created.id}`,
         data: { type: 'notice', noticeId: created.id, audience: created.audience, schoolId: created.schoolId }
       },
-      { skipLocalAlert: true, topic: 'all_parents' }
+      {
+        skipLocalAlert: true,
+        topic: created.audience === 'Staff Only' ? 'topic_teachers' : 'topic_parents',
+        senderId: activeRole,
+        senderToken: activeFcmToken || ''
+      }
     );
   };
 

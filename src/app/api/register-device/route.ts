@@ -8,6 +8,9 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const token = body?.token?.trim();
+    const role = body?.role || 'parent';
+    const classSections: string[] = Array.isArray(body?.classSections) ? body.classSections : [];
+    const teacherId = body?.teacherId?.trim() || '';
 
     if (!token) {
       return NextResponse.json({ error: 'Token is required' }, { status: 400 });
@@ -18,11 +21,40 @@ export async function POST(req: NextRequest) {
     const messaging = getAdminMessaging();
     if (messaging) {
       try {
-        // Subscribe this device token to FCM topics for instant broadcast delivery
-        await messaging.subscribeToTopic([token], 'all_parents');
-        await messaging.subscribeToTopic([token], 'circulars');
-        await messaging.subscribeToTopic([token], 'homework');
-        console.log('[API register-device] Subscribed token to topics (all_parents, circulars, homework)');
+        if (role === 'parent') {
+          // Parents subscribe to topic_parents and their enrolled class topics
+          await messaging.subscribeToTopic([token], 'topic_parents');
+          for (const cls of classSections) {
+            const cleanCls = cls.replace(/[^a-zA-Z0-9]/g, '_');
+            await messaging.subscribeToTopic([token], 'class_' + cleanCls);
+          }
+          // Unsubscribe from staff topics to prevent leaks
+          try {
+            await messaging.unsubscribeFromTopic([token], 'topic_teachers');
+            await messaging.unsubscribeFromTopic([token], 'topic_admins');
+          } catch {}
+          console.log('[API register-device] Subscribed parent token to topic_parents and classes');
+        } else if (role === 'teacher') {
+          // Teachers subscribe ONLY to teacher topics (NEVER to topic_parents)
+          await messaging.subscribeToTopic([token], 'topic_teachers');
+          if (teacherId) {
+            const cleanTid = teacherId.replace(/[^a-zA-Z0-9]/g, '_');
+            await messaging.subscribeToTopic([token], 'teacher_' + cleanTid);
+          }
+          try {
+            await messaging.unsubscribeFromTopic([token], 'topic_parents');
+            await messaging.unsubscribeFromTopic([token], 'all_parents');
+          } catch {}
+          console.log('[API register-device] Subscribed teacher token to topic_teachers');
+        } else {
+          // Admins
+          await messaging.subscribeToTopic([token], 'topic_admins');
+          try {
+            await messaging.unsubscribeFromTopic([token], 'topic_parents');
+            await messaging.unsubscribeFromTopic([token], 'all_parents');
+          } catch {}
+          console.log('[API register-device] Subscribed admin token to topic_admins');
+        }
       } catch (fcmErr) {
         console.warn('[API register-device] Topic subscription notice:', fcmErr);
       }
