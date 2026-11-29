@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import AppLogo from './AppLogo';
 import { SchoolLogo, PRESET_SCHOOL_LOGOS } from './SchoolLogo';
-import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase/client';
 import {
   fetchEverythingFromDb,
   dbCreateHomework,
@@ -22,7 +22,9 @@ import {
   dbCreateSchool,
   dbDeleteSchool,
   dbCreateTemplate,
-  dbSaveSchoolSettings
+  dbSaveSchoolSettings,
+  mapNoticeFromDb,
+  mapHomeworkFromDb
 } from '@/lib/supabase/db';
 import {
   BookOpen as FiBookOpen,
@@ -415,6 +417,97 @@ export default function App() {
 
   useEffect(() => {
     loadData();
+  }, []);
+
+  // Real-time Supabase Database Listener for Circulars, Homework & Doubts across all devices
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+
+    const channel = supabase
+      .channel('school_realtime_feed')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'notices' },
+        (payload) => {
+          if (!payload.new) return;
+          const newNotice = mapNoticeFromDb(payload.new);
+          setNotices((prev) => {
+            if (prev.some((n) => n.id === newNotice.id)) return prev;
+            // Trigger push notification on this device!
+            sendPushNotification({
+              title: `School Circular: ${newNotice.title || 'New Announcement'} 🔔`,
+              body: `${newNotice.body ? newNotice.body.slice(0, 100) : 'A new circular has been published.'}...`,
+              tag: `notice-${newNotice.id}`,
+              data: { type: 'notice', noticeId: newNotice.id, url: '/' }
+            });
+            return [newNotice, ...prev];
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'homework' },
+        (payload) => {
+          if (!payload.new) return;
+          const newHw = mapHomeworkFromDb(payload.new);
+          setHomeworkList((prev) => {
+            if (prev.some((h) => h.id === newHw.id)) return prev;
+            sendPushNotification({
+              title: `New Homework: ${newHw.subject || 'Assignment'} 📚`,
+              body: `${newHw.title || 'Check tasks'} • Due: ${newHw.dueDate || 'Soon'}`,
+              tag: `hw-${newHw.id}`,
+              data: { type: 'homework', homeworkId: newHw.id, url: '/' }
+            });
+            return [newHw, ...prev];
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'homework' },
+        (payload) => {
+          if (!payload.new) return;
+          const updatedHw = mapHomeworkFromDb(payload.new);
+          setHomeworkList((prev) =>
+            prev.map((h) => (h.id === updatedHw.id ? updatedHw : h))
+          );
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'doubt_messages' },
+        (payload) => {
+          if (!payload.new) return;
+          const raw = payload.new;
+          const hwId = raw.homework_id;
+          const newMsg = {
+            id: raw.id,
+            sender: raw.sender,
+            senderName: raw.sender_name || (raw.sender === 'teacher' ? 'Subject Teacher' : 'Parent'),
+            text: raw.text || '',
+            time: raw.time || 'Just now',
+          };
+          setDoubtThreads((prev) => {
+            const thread = prev[hwId] || [];
+            if (thread.some((m) => m.id === newMsg.id)) return prev;
+            sendPushNotification({
+              title: `Doubt Reply from ${newMsg.senderName} 💬`,
+              body: newMsg.text,
+              tag: `doubt-${raw.id}`,
+              data: { type: 'doubt', homeworkId: hwId, url: '/' }
+            });
+            return {
+              ...prev,
+              [hwId]: [...thread, newMsg],
+            };
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   // Persist changes to localStorage
