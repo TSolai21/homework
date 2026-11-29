@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Homework</string>
+    <string name="title_activity_main">Homework</string>
+    <string name="package_name">com.homework.schoolapp</string>
+    <string name="custom_url_scheme">com.homework.schoolapp</string>
+</resources>
