@@ -98,24 +98,18 @@ export async function POST(req: NextRequest) {
         console.warn(`[API send-push] Error sending to token:`, err.message);
       }
     } else {
-      // 2. Broadcast to topic(s)
-      const topicsToBroadcast = [topic];
-      if (topic === 'topic_parents') {
-        // Broadcast to all_parents as well for compatibility with earlier registered parent tokens
-        topicsToBroadcast.push('all_parents');
-      }
-
-      for (const t of topicsToBroadcast) {
-        try {
-          const topicResponse = await messaging.send({
-            ...payload,
-            topic: t,
-          });
-          results.push({ target: `topic:${t}`, messageId: topicResponse });
-          console.log(`[API send-push] Successfully sent to topic ${t}:`, topicResponse);
-        } catch (err: any) {
-          console.warn(`[API send-push] Error sending to topic ${t}:`, err.message);
-        }
+      // 2. Broadcast to single topic only — dual-broadcast causes duplicate notifications
+      // Parents are subscribed to 'topic_parents' via /api/register-device
+      // Sending to both topic_parents + all_parents triggers 2 FCM deliveries per device
+      try {
+        const topicResponse = await messaging.send({
+          ...payload,
+          topic,
+        });
+        results.push({ target: `topic:${topic}`, messageId: topicResponse });
+        console.log(`[API send-push] Successfully sent to topic ${topic}:`, topicResponse);
+      } catch (err: any) {
+        console.warn(`[API send-push] Error sending to topic ${topic}:`, err.message);
       }
     }
 

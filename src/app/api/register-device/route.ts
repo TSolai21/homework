@@ -28,10 +28,11 @@ export async function POST(req: NextRequest) {
             const cleanCls = cls.replace(/[^a-zA-Z0-9]/g, '_');
             await messaging.subscribeToTopic([token], 'class_' + cleanCls);
           }
-          // Unsubscribe from staff topics to prevent leaks
+          // Unsubscribe from staff/legacy topics to prevent duplicate deliveries
           try {
             await messaging.unsubscribeFromTopic([token], 'topic_teachers');
             await messaging.unsubscribeFromTopic([token], 'topic_admins');
+            await messaging.unsubscribeFromTopic([token], 'all_parents'); // legacy topic — causes duplicate notifications
           } catch {}
           console.log('[API register-device] Subscribed parent token to topic_parents and classes');
         } else if (role === 'teacher') {

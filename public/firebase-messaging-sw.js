@@ -38,6 +38,10 @@ self.addEventListener("message", (event) => {
   }
 });
 
+// Flag: set to true when Firebase onBackgroundMessage already handled a notification
+// This prevents the raw 'push' event handler from showing a second duplicate notification
+let firebaseHandledMessage = false;
+
 // Initialize Firebase in Service Worker
 try {
   firebase.initializeApp(firebaseConfig);
@@ -45,6 +49,11 @@ try {
 
   messaging.onBackgroundMessage((payload) => {
     console.log("[firebase-messaging-sw.js] Background FCM message received:", payload);
+
+    // Mark as handled BEFORE any early-returns so the push handler always skips
+    firebaseHandledMessage = true;
+    setTimeout(() => { firebaseHandledMessage = false; }, 3000);
+
     const senderToken = (payload.data?.senderToken || "").trim();
     if (senderToken && localFcmToken && senderToken === localFcmToken) {
       console.log("[firebase-messaging-sw.js] Suppressing self-notification on author device.");
@@ -90,15 +99,30 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-// Fallback listener for standard Web Push events
+// Fallback listener for standard Web Push events (non-FCM / legacy)
+// Firebase SDK's onBackgroundMessage should intercept FCM pushes first.
+// The firebaseHandledMessage flag guards against the rare case both handlers fire.
 self.addEventListener("push", (event) => {
   if (!event.data) return;
+
+  // If Firebase SDK already handled this push, skip to avoid duplicate notification
+  if (firebaseHandledMessage) {
+    console.log("[firebase-messaging-sw.js] Skipping push event — already handled by Firebase SDK.");
+    return;
+  }
 
   let data = {};
   try {
     data = event.data.json();
   } catch {
     data = { body: event.data.text() };
+  }
+
+  // If the payload looks like an FCM message (has notification field), Firebase SDK
+  // should have handled it. Only proceed if this appears to be a plain web push.
+  if (data.notification && data.from) {
+    console.log("[firebase-messaging-sw.js] Skipping push event — looks like FCM, Firebase SDK handles it.");
+    return;
   }
 
   const senderToken = (data.data?.senderToken || data.senderToken || "").trim();
