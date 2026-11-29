@@ -38,21 +38,39 @@ export async function POST(req: NextRequest) {
           color: '#2563EB',
           sound: 'default',
           channelId: 'homework_alerts',
+          visibility: 'public' as const, // Ensures notification is shown on lock screen
+          priority: 'max' as const, // Heads-up banner & lock screen waking
+          defaultSound: true,
+          defaultVibrateTimings: true,
         },
       },
       apns: {
+        headers: {
+          'apns-priority': '10',
+          'apns-push-type': 'alert',
+        },
         payload: {
           aps: {
+            alert: {
+              title,
+              body: messageBody,
+            },
             sound: 'default',
             badge: 1,
+            'content-available': 1,
           },
         },
       },
       webpush: {
+        headers: {
+          Urgency: 'high',
+        },
         notification: {
           icon: '/icon.svg',
           badge: '/icon.svg',
           tag,
+          requireInteraction: true, // Keeps it on lock screen / notification shade until handled
+          vibrate: [200, 100, 200],
         },
         fcmOptions: {
           link: url,

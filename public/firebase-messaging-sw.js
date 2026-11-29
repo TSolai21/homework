@@ -32,6 +32,8 @@ try {
       badge: "/icon.svg",
       tag: payload.data?.tag || "homework-push",
       data: { url, ...payload.data },
+      requireInteraction: true, // Display on lock screen and stay until dismissed
+      vibrate: [200, 100, 200],
       actions: [
         { action: "open", title: "View Update" },
         { action: "dismiss", title: "Dismiss" },
@@ -74,7 +76,8 @@ self.addEventListener("push", (event) => {
     icon,
     badge: "/icon.svg",
     tag,
-    vibrate: [100, 50, 100],
+    requireInteraction: true,
+    vibrate: [200, 100, 200],
     data: { url, ...data.data },
     actions: [
       { action: "open", title: "View Update" },
