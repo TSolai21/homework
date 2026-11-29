@@ -2722,7 +2722,7 @@ export default function App() {
               type="button"
               onClick={() => setPushModalOpen(true)}
               className="relative w-9 h-9 rounded-full border border-[#E0D8C8] bg-white hover:bg-[#FFF6E8] flex items-center justify-center text-slate-600 transition"
-              title="Push Notification Center"
+              title="Notifications"
             >
               {pushNotificationStatus === 'granted' ? (
                 <FiBellRing className="w-4 h-4 text-[#FF7A30]" />
@@ -3162,7 +3162,7 @@ export default function App() {
                             <p className="text-xs font-bold text-[#13254B]">Mobile Push Notifications</p>
                             <p className="text-[11px] text-slate-500">
                               {pushNotificationStatus === 'granted'
-                                ? 'Active on this device (FCM & Web Push)'
+                                ? 'Active on this device'
                                 : 'Disabled on this device'}
                             </p>
                           </div>
@@ -4376,7 +4376,7 @@ export default function App() {
                             <p className="text-xs font-bold text-[#13254B]">Mobile Push Notifications</p>
                             <p className="text-[11px] text-slate-500">
                               {pushNotificationStatus === 'granted'
-                                ? 'Active on this device (FCM & Web Push)'
+                                ? 'Active on this device'
                                 : 'Disabled on this device'}
                             </p>
                           </div>
@@ -4915,7 +4915,7 @@ export default function App() {
                           <p className="text-xs font-bold text-[#13254B]">Mobile Push Notifications</p>
                           <p className="text-[11px] text-slate-500">
                             {pushNotificationStatus === 'granted'
-                              ? 'Active on this device (FCM & Web Push)'
+                              ? 'Active on this device'
                               : 'Disabled on this device'}
                           </p>
                         </div>
@@ -5604,7 +5604,7 @@ export default function App() {
                           <p className="text-xs font-bold text-[#13254B]">Mobile Push Notifications</p>
                           <p className="text-[11px] text-slate-500">
                             {pushNotificationStatus === 'granted'
-                              ? 'Active on this device (FCM & Web Push)'
+                              ? 'Active on this device'
                               : 'Disabled on this device'}
                           </p>
                         </div>
@@ -5726,7 +5726,7 @@ export default function App() {
       {/* ==================================================================== */}
       {/* MODALS                                                               */}
       {/* ==================================================================== */}
-      {/* PUSH NOTIFICATIONS & ALERTS CENTER MODAL */}
+      {/* NOTIFICATIONS & ALERTS MODAL */}
       {pushModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#13254B]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-150">
           <div className="bg-white w-full sm:max-w-md native-bottom-sheet rounded-t-[28px] sm:rounded-3xl border border-[#E0D8C8] p-5 pb-safe space-y-4 max-h-[90dvh] overflow-y-auto shadow-2xl">
@@ -5737,8 +5737,8 @@ export default function App() {
                   <FiBellRing className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">Push Notification Center</h3>
-                  <p className="text-[11px] text-slate-500">Firebase Cloud Messaging & Web Push</p>
+                  <h3 className="text-sm font-bold font-['Fredoka',sans-serif] text-[#13254B]">Notifications</h3>
+                  <p className="text-[11px] text-slate-500">Homework, circulars &amp; teacher updates</p>
                 </div>
               </div>
               <button
@@ -5751,138 +5751,67 @@ export default function App() {
               </button>
             </div>
 
-            {/* Firebase Project Info Card */}
-            <div className="p-3.5 rounded-2xl border border-[#E0D8C8] bg-[#FFF6E8] space-y-1.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#34B27B] animate-pulse" />
-                  <span className="text-xs font-bold text-[#13254B]">Firebase Cloud Messaging</span>
-                </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#5AB0F5]/20 text-[#13254B]">
-                  Project: homework2376
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-[#EAE3D2]">
-                <span>Sender ID: 338061880180</span>
-                <span className="text-[#34B27B] font-bold">Service Worker Active</span>
-              </div>
-            </div>
-
-            {/* Current Device Status */}
-            <div className="p-3.5 rounded-2xl border border-[#E0D8C8] bg-white flex items-center justify-between">
-              <div>
-                <p className="text-xs font-bold text-[#13254B]">Device Push Permission</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {pushNotificationStatus === 'granted'
-                    ? 'Subscribed to real-time school push updates'
-                    : pushNotificationStatus === 'denied'
-                    ? 'Push blocked in browser site permissions'
-                    : 'Permission not yet enabled'}
-                </p>
-              </div>
-              <span
-                className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
-                  pushNotificationStatus === 'granted'
-                    ? 'bg-[#34B27B]/15 text-[#34B27B]'
-                    : pushNotificationStatus === 'denied'
-                    ? 'bg-[#EF5D86]/15 text-[#EF5D86]'
-                    : 'bg-[#FFC940]/25 text-[#13254B]'
-                }`}
-              >
-                {pushNotificationStatus === 'granted'
-                  ? 'Enabled'
-                  : pushNotificationStatus === 'denied'
-                  ? 'Blocked'
-                  : 'Pending'}
-              </span>
-            </div>
-
-            {/* FCM Token Display & Copy */}
-            {activeFcmToken ? (
-              <div className="p-3.5 rounded-2xl border border-[#34B27B]/30 bg-[#34B27B]/10 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#13254B] flex items-center gap-1.5">
-                    <FiCheckCircle className="w-3.5 h-3.5 text-[#34B27B]" />
-                    Device FCM Push Token
+            {/* Alert Status / Enable Prompt */}
+            {pushNotificationStatus !== 'granted' ? (
+              <div className="p-4 rounded-2xl border border-[#E0D8C8] bg-[#FFF6E8] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#13254B]">
+                      {pushNotificationStatus === 'denied'
+                        ? 'Notifications are blocked'
+                        : 'Turn on school alerts'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {pushNotificationStatus === 'denied'
+                        ? 'Allow notifications in your device or browser settings to get homework and circular alerts.'
+                        : 'Get instant alerts when teachers post homework, reply to questions, or publish circulars.'}
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+                      pushNotificationStatus === 'denied'
+                        ? 'bg-[#EF5D86]/15 text-[#EF5D86]'
+                        : 'bg-[#FFC940]/25 text-[#13254B]'
+                    }`}
+                  >
+                    {pushNotificationStatus === 'denied' ? 'Blocked' : 'Off'}
                   </span>
+                </div>
+
+                {pushNotificationStatus !== 'denied' && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (activeFcmToken && typeof navigator !== 'undefined' && navigator.clipboard) {
-                        navigator.clipboard.writeText(activeFcmToken);
-                        setTokenCopied(true);
-                        setTimeout(() => setTokenCopied(false), 2000);
-                        showToast('FCM Token copied to clipboard!');
-                      }
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-[#34B27B] hover:bg-[#2A9868] text-white text-[11px] font-bold flex items-center gap-1 transition shadow-2xs"
+                    onClick={handleEnablePushNotifications}
+                    className="w-full min-h-[42px] py-2 px-4 rounded-xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-bold font-['Fredoka',sans-serif] shadow-sm shadow-[#FF7A30]/25 transition flex items-center justify-center gap-2 active:scale-95"
                   >
-                    {tokenCopied ? (
-                      <>
-                        <FiCheck className="w-3 h-3" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <FiCopy className="w-3 h-3" /> Copy Token
-                      </>
-                    )}
+                    <FiBell className="w-4 h-4" />
+                    <span>Enable Notifications</span>
                   </button>
-                </div>
-                <div className="p-2 rounded-lg bg-white border border-[#34B27B]/30 font-mono text-[10px] text-slate-600 break-all select-all max-h-16 overflow-y-auto">
-                  {activeFcmToken}
-                </div>
-                <p className="text-[10px] text-[#13254B]/70">
-                  Use this token in Firebase Console or your server to send targeted push messages to this device.
-                </p>
+                )}
               </div>
-            ) : pushNotificationStatus === 'granted' ? (
-              <div className="p-3 rounded-2xl border border-[#5AB0F5]/30 bg-[#5AB0F5]/10 text-[11px] text-slate-600 space-y-1">
-                <p className="font-bold text-[#13254B] flex items-center gap-1.5">
-                  <FiCheckCircle className="w-3.5 h-3.5 text-[#5AB0F5]" /> In-App &amp; System Notifications Active
-                </p>
-                <p className="text-[10.5px] text-slate-500 leading-relaxed">
-                  Audio chimes, vibrations, and system notifications are working. To generate an external server FCM token for web, generate a Web Push Certificate (VAPID key) in Firebase Console under <span className="font-medium text-[#13254B]">Project Settings &gt; Cloud Messaging</span>.
-                </p>
+            ) : (
+              <div className="p-3 rounded-2xl border border-[#34B27B]/30 bg-[#34B27B]/10 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <FiCheckCircle className="w-4 h-4 text-[#34B27B] shrink-0" />
+                  <span className="text-xs font-bold text-[#13254B]">Notifications are active on this device</span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#34B27B]/20 text-[#34B27B]">
+                  On
+                </span>
               </div>
-            ) : null}
-
-            {/* Notification Actions */}
-            <div className="space-y-2">
-              {pushNotificationStatus !== 'granted' ? (
-                <button
-                  type="button"
-                  onClick={handleEnablePushNotifications}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#FF7A30] hover:bg-[#E0641B] text-white text-xs font-bold font-['Fredoka',sans-serif] shadow-md shadow-[#FF7A30]/25 transition flex items-center justify-center gap-2 active:scale-95"
-                >
-                  <FiBell className="w-4 h-4" />
-                  <span>Enable Push Notifications on This Device</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSendTestPushNotification}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#13254B] hover:bg-[#1E3466] text-white text-xs font-bold font-['Fredoka',sans-serif] shadow-xs transition flex items-center justify-center gap-2 active:scale-95"
-                >
-                  <FiBellRing className="w-4 h-4 text-[#34B27B]" />
-                  <span>Send Test Push Notification Now</span>
-                </button>
-              )}
-              <p className="text-[11px] text-slate-400 text-center">
-                Push alerts fire automatically when homework is posted, doubts are replied to, or circulars are broadcast.
-              </p>
-            </div>
+            )}
 
             {/* Recent Notifications Feed */}
-            <div className="space-y-2 pt-2 border-t border-[#EAE3D2]">
+            <div className="space-y-2 pt-1">
               <h4 className="text-xs font-bold text-[#13254B] uppercase tracking-wider">
-                Recent Alerts & Notifications
+                Recent Alerts
               </h4>
               {recentNotifications.length === 0 ? (
-                <div className="text-center py-6 text-slate-400 text-xs">
-                  No notifications received in this session yet.
+                <div className="text-center py-8 text-slate-400 text-xs">
+                  You&apos;re all caught up! New homework and circulars will appear here.
                 </div>
               ) : (
-                <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {recentNotifications.map((n, idx) => (
                     <div
                       key={n.id ? `${n.id}_${idx}` : `notif_${idx}`}
