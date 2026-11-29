@@ -544,6 +544,8 @@ export default function App() {
     }
   ]);
 
+  const lastRegisteredDeviceKeyRef = useRef('');
+
   // Keep userContextRef and server device topics synchronized for strict background role classification
   useEffect(() => {
     const parentClassSections = activeParentMobile
@@ -558,13 +560,17 @@ export default function App() {
       parentClassSections
     };
 
-    if (activeFcmToken) {
-      registerDeviceTokenOnServer(activeFcmToken, {
-        role: isAuthenticated ? activeRole : 'guest',
-        schoolId: activeSchoolId,
-        classSections: parentClassSections,
-        teacherId: activeTeacherId,
-      });
+    if (isAuthenticated && activeFcmToken) {
+      const regKey = `${activeFcmToken}|${activeRole}|${activeSchoolId}|${activeTeacherId}|${parentClassSections.join(',')}`;
+      if (lastRegisteredDeviceKeyRef.current !== regKey) {
+        lastRegisteredDeviceKeyRef.current = regKey;
+        registerDeviceTokenOnServer(activeFcmToken, {
+          role: activeRole,
+          schoolId: activeSchoolId,
+          classSections: parentClassSections,
+          teacherId: activeTeacherId,
+        });
+      }
     }
   }, [isAuthenticated, activeRole, activeSchoolId, activeTeacherId, activeParentMobile, students, activeFcmToken]);
 
@@ -819,7 +825,6 @@ export default function App() {
           localStorage.setItem('fcm_token', tok);
           setActiveFcmToken(tok);
           setPushNotificationStatus('granted');
-          if (tok) registerDeviceTokenOnServer(tok);
         },
         onNotification: (notif) => {
           const itemTag = notif.id || notif.data?.tag || '';
@@ -847,7 +852,6 @@ export default function App() {
         const storedTok = getStoredFcmToken();
         if (storedTok) {
           setActiveFcmToken(storedTok);
-          registerDeviceTokenOnServer(storedTok);
         }
       }
     }
@@ -977,10 +981,11 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Periodic polling fallback every 6 seconds to guarantee updates even if mobile WebSockets sleep
+  // Periodic polling fallback every 30 seconds (only when authenticated and tab is visible)
   useEffect(() => {
-    if (!isSupabaseConfigured()) return;
+    if (!isSupabaseConfigured() || !isAuthenticated) return;
     const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const { data: latestNotices } = await supabase
           .from('notices')
@@ -1038,10 +1043,10 @@ export default function App() {
       } catch {
         // silent fallback
       }
-    }, 6000);
+    }, 30000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isAuthenticated]);
 
   const handleEnablePushNotifications = async () => {
     nativeHaptics.impact('light');
