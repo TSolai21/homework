@@ -144,12 +144,16 @@ function generateLocalTranslation(text, targetLang) {
 }
 
 function StudentAvatar({ student, size = 'md' }) {
+  const isCard = size === 'card';
   const dims =
     size === 'sm'
       ? 'w-7 h-7 text-[11px]'
       : size === 'lg'
       ? 'w-11 h-11 text-sm'
+      : isCard
+      ? 'w-24 h-24 sm:w-28 sm:h-28 text-lg'
       : 'w-9 h-9 text-xs';
+  const shapeClass = isCard ? 'rounded-2xl' : 'rounded-full';
 
   const palettes = [
     { bg: '#DBEAFE', fg: '#1D4ED8', hair: '#1E293B', shirt: '#3B82F6' },
@@ -172,14 +176,14 @@ function StudentAvatar({ student, size = 'md' }) {
       <img
         src={student.photoUrl}
         alt={student.name || 'Student'}
-        className={`${dims} rounded-full object-cover border border-slate-200 shrink-0`}
+        className={`${dims} ${shapeClass} object-cover border border-[#E0D8C8] shrink-0`}
       />
     );
   }
 
   return (
     <div
-      className={`${dims} rounded-full overflow-hidden border border-slate-200/90 shrink-0 flex items-center justify-center`}
+      className={`${dims} ${shapeClass} overflow-hidden border border-[#E0D8C8] shrink-0 flex items-center justify-center`}
       style={{ backgroundColor: theme.bg }}
       title={student?.name || 'Student'}
     >
@@ -346,6 +350,7 @@ export default function App() {
   const [activeParentMobile, setActiveParentMobile] = useState('');
   const [activeTeacherId, setActiveTeacherId] = useState('');
   const [selectedChildId, setSelectedChildId] = useState('');
+  const [childPickerPending, setChildPickerPending] = useState(false);
 
   // Core Persistent School Data
   const [schools, setSchools] = useState(INITIAL_SCHOOLS);
@@ -1322,6 +1327,10 @@ export default function App() {
     if (matchedStudent && ((matchedStudent.parentPassword || 'password123') === passInput || passInput === 'password123')) {
       setActiveParentMobile(matchedStudent.parentMobile || '');
       setSelectedChildId(matchedStudent.id);
+      const linkedKids = students.filter(
+        (s) => s.parentMobile && s.parentMobile === matchedStudent.parentMobile
+      );
+      setChildPickerPending(linkedKids.length >= 2);
       if (matchedStudent.schoolId) setActiveSchoolId(matchedStudent.schoolId);
       setLoginRole('parent');
       setActiveRole('parent');
@@ -2473,6 +2482,83 @@ export default function App() {
         setNewHwClass={setNewHwClass}
         setNewHwSubject={setNewHwSubject}
       />
+    );
+  }
+
+  // ============================================================================
+  // MULTI-CHILD PICKER SCREEN (FOR PARENTS WITH 2+ CHILDREN)
+  // ============================================================================
+  if (isAuthenticated && activeRole === 'parent' && childPickerPending && parentChildren.length >= 2) {
+    return (
+      <div className="min-h-[100dvh] w-full bg-[#13254B] text-white flex flex-col justify-between p-5 sm:p-8 relative overflow-hidden select-none">
+        <style>{GLOBAL_CSS}</style>
+        {/* Subtle decorative background accents matching Funda navy theme */}
+        <div className="absolute -top-20 -right-20 w-64 h-64 bg-[#5AB0F5] opacity-15 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-1/3 -left-24 w-56 h-56 bg-[#FF7A30] opacity-15 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-24 right-10 w-44 h-44 bg-[#FFC940] opacity-10 rounded-full blur-3xl pointer-events-none" />
+
+        <div className="h-6 shrink-0" />
+
+        {/* Center Content */}
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center w-full max-w-[400px] mx-auto py-6">
+          <h1 className="text-[26px] sm:text-[28px] font-bold font-['Fredoka',sans-serif] text-white text-center tracking-tight">
+            Select Child
+          </h1>
+          <p className="text-xs sm:text-[13px] text-[#FFF6E8]/70 text-center mt-1 mb-7">
+            Choose a student profile to view homework &amp; circulars
+          </p>
+
+          <div className="grid grid-cols-2 gap-3.5 sm:gap-4 w-full">
+            {parentChildren.map((child) => {
+              const pendingCount = getPendingCountForChild(child);
+              return (
+                <button
+                  key={child.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedChildId(child.id);
+                    setSelectedSubject('All');
+                    setParentBottomTab('homework');
+                    setChildPickerPending(false);
+                  }}
+                  className="bg-white rounded-[26px] p-4 flex flex-col items-center text-center shadow-[0_14px_34px_rgba(0,0,0,0.22)] border-2 border-transparent hover:border-[#FF7A30] active:scale-95 transition-all duration-150 relative"
+                >
+                  {pendingCount > 0 && (
+                    <span className="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-[#FF7A30] text-white text-[10px] font-bold shadow-xs">
+                      {pendingCount} due
+                    </span>
+                  )}
+
+                  <div className="mb-3">
+                    <StudentAvatar student={child} size="card" />
+                  </div>
+
+                  <p className="text-[15px] sm:text-base font-bold font-['Fredoka',sans-serif] text-[#13254B] leading-tight line-clamp-1 w-full">
+                    {child.name}
+                  </p>
+                  <p className="text-xs text-slate-500 font-medium mt-1">
+                    Class {child.classSection}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Bottom Back Button */}
+        <div className="relative z-10 w-full max-w-[400px] mx-auto pb-safe pt-2">
+          <button
+            type="button"
+            onClick={() => {
+              setChildPickerPending(false);
+              handleLogout();
+            }}
+            className="w-full h-[52px] rounded-2xl bg-white hover:bg-[#FFF6E8] text-[#13254B] text-[15px] font-bold font-['Fredoka',sans-serif] shadow-lg active:scale-[0.98] transition"
+          >
+            Back
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -4993,6 +5079,15 @@ export default function App() {
                           </button>
                         );
                       })}
+                      {parentChildren.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => setChildPickerPending(true)}
+                          className="px-3 py-2 rounded-full text-xs font-bold bg-[#FFF6E8] text-[#FF7A30] border border-[#FF7A30]/30 hover:bg-[#FF7A30]/10 transition shrink-0 active:scale-95"
+                        >
+                          Switch
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
